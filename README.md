@@ -2,19 +2,20 @@
 
 [English](README.md) / [Türkçe](README.tr.md)
 
-**Keep your Codex usage limits visible on the Windows taskbar.**
+**Keep your Codex and Claude usage limits visible on the Windows taskbar.**
 
-LimitsHalo shows your remaining **5-hour and weekly Codex limits** directly on the taskbar, so you don't need to open Codex or manually check your usage.
+LimitsHalo shows your remaining **5-hour and weekly limits for Codex and Claude** directly on the taskbar, so you don't need to open either app or manually check your usage.
 
-It uses your existing signed-in Codex Desktop session locally. **No API key is required.**
+It reads Codex limits from your existing signed-in Codex Desktop session and Claude limits from local files written by Claude Code (see [Claude Code](#claude-code)). Everything stays on your computer. **No API key is required.**
 
 *Built with Claude and Codex.*
 
 ## Screenshots
 
-![Normal widget and settings](docs/screenshots/settings-normal.png)
-![Compact widget and settings](docs/screenshots/settings-compact.png)
-![Turkish taskbar widget](docs/screenshots/widget-turkish.png)
+![Widget styles: Halo, Capsule, Cells, Classic, side by side and used mode](docs/screenshots/widget-styles.png)
+![Settings: Look](docs/screenshots/settings-appearance.png)
+![Settings: Apps and limits](docs/screenshots/settings-apps.png)
+![Settings: Notifications](docs/screenshots/settings-notifications.png)
 
 ## Download
 
@@ -35,12 +36,12 @@ Download the latest Windows installer from [GitHub Releases](https://github.com/
 - A new Codex or Claude Desktop notification makes that app's emblem glow three times, then keeps a quiet halo with a short reminder blink every 20 seconds until you open the app or dismiss the notification. Settings → **Notifications** picks a colour for each app or turns it **Off**. LimitsHalo plays no sound.
 - Open the tray menu to access **Settings**, refresh usage, manage startup behavior, or quit LimitsHalo.
 - Settings are stored locally on your computer.
-- In Settings, set **Taskbar** to **Light** for dark text, lines, and bars on a light taskbar, or **Dark** for the original appearance. This is a manual choice and is saved immediately. This setting is available in the current source code; the published `v0.1.0-beta` installer does not include it yet.
+- In Settings, set **Taskbar** to **Light** for dark text, lines, and gauges on a light taskbar, or **Dark** for a dark one. This is a manual choice and is saved immediately.
 
 ## Requirements
 
 - Windows 11 (verified); Windows 10 has not been verified
-- Codex Desktop installed and signed in
+- Codex Desktop installed and signed in, and/or Claude Code reporting limits (see [Claude Code](#claude-code))
 
 ## Run from source
 
@@ -68,7 +69,7 @@ Only used percentages and reset timestamps are stored in `%LOCALAPPDATA%\LimitsH
 
 ## Known limitations
 
-- Each display needs a visible horizontal Windows taskbar with free space on the left.
+- Each display needs a visible horizontal Windows taskbar with free space on the chosen side (left or right).
 - Windows 10 and multi-monitor behavior have not been fully verified.
 - LimitsHalo only displays limits provided by Codex and Claude Code; it does not estimate missing usage data.
 - Notification animation depends on Windows' local notification data.

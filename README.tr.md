@@ -2,19 +2,19 @@
 
 [English](README.md) / [Türkçe](README.tr.md)
 
-**Codex kullanım limitlerini doğrudan Windows görev çubuğunda gör.**
+**Codex ve Claude kullanım limitlerini doğrudan Windows görev çubuğunda gör.**
 
-LimitsHalo, kalan **5 saatlik ve haftalık Codex limitlerini** görev çubuğunda gösterir. Limitlerini görmek için Codex'i açmana veya kullanımını ayrıca kontrol etmene gerek kalmaz.
+LimitsHalo, **Codex ve Claude için kalan 5 saatlik ve haftalık limitleri** görev çubuğunda gösterir. Limitlerini görmek için uygulamaları açmana veya kullanımını ayrıca kontrol etmene gerek kalmaz.
 
-Mevcut Codex Desktop oturumunu yerel olarak kullanır. **API anahtarı gerekmez.**
+Codex limitlerini oturum açılmış Codex Desktop'tan, Claude limitlerini Claude Code'un yazdığı yerel dosyalardan okur ([Claude Code](#claude-code) bölümüne bak). Her şey bilgisayarında kalır. **API anahtarı gerekmez.**
 
 *Claude ve Codex ile geliştirildi.*
 
 ## Ekran görüntüleri
 
-![Normal widget ve ayarlar](docs/screenshots/settings-normal.png)
-![Kompakt widget ve ayarlar](docs/screenshots/settings-compact.png)
-![Türkçe görev çubuğu widget'ı](docs/screenshots/widget-turkish.png)
+![Türkçe widget: Hale, yan yana ve dolu gösterim](docs/screenshots/widget-turkish.png)
+![Bütün stiller: Hale, Kapsül, Hücre, Klasik](docs/screenshots/widget-styles.png)
+![Ayarlar: Görünüm](docs/screenshots/settings-appearance-tr.png)
 
 ## İndir
 
@@ -35,12 +35,12 @@ En güncel Windows kurulum dosyasını [GitHub Releases](https://github.com/arde
 - Yeni bir Codex ya da Claude Desktop bildiriminde o uygulamanın amblemi üç kez ışıldar, sonra uygulamayı açana ya da bildirimi kapatana kadar sakin bir halede kalır ve 20 saniyede bir kısa bir hatırlatma yanıp sönmesi yapar. Ayarlar → **Bildirimler** sekmesinden her uygulama için renk seçilir ya da **Kapalı** yapılır. LimitsHalo ses çalmaz.
 - Bildirim alanı menüsünden **Ayarlar**'a, kullanım verisini yenilemeye, başlangıçta çalıştırma seçeneğine ve LimitsHalo'dan çıkışa erişebilirsin.
 - Ayarların bilgisayarında yerel olarak tutulur.
-- Açık renk görev çubuğunda koyu yazı, çizgi ve barlar için Ayarlar → **Görev çubuğu → Açık** seçeneğini kullan. **Koyu** seçeneği mevcut görünümü korur. Bu seçim manueldir ve anında kaydedilir. Bu ayar güncel kaynak kodda bulunur; yayımlanmış `v0.1.0-beta` kurulum paketi henüz bu ayarı içermez.
+- Açık renk görev çubuğunda koyu yazı, çizgi ve göstergeler için Ayarlar → **Görev çubuğu → Açık** seçeneğini, koyu görev çubuğu için **Koyu**'yu kullan. Bu seçim manueldir ve anında kaydedilir.
 
 ## Gereksinimler
 
 - Windows 11 (doğrulandı); Windows 10 henüz doğrulanmadı
-- Codex Desktop kurulu ve oturum açılmış olmalı
+- Kurulu ve oturum açılmış Codex Desktop ve/veya limit bildiren Claude Code ([Claude Code](#claude-code) bölümüne bak)
 
 ## Kaynak koddan çalıştırma
 
@@ -68,7 +68,7 @@ Yalnızca kullanılan yüzdeler ve yenilenme zamanları `%LOCALAPPDATA%\LimitsHa
 
 ## Bilinen sınırlamalar
 
-- Her monitörde yatay Windows görev çubuğu açık olmalı ve solda yeterli boş alan bulunmalıdır.
+- Her monitörde yatay Windows görev çubuğu açık olmalı ve seçilen tarafta (sol ya da sağ) yeterli boş alan bulunmalıdır.
 - Windows 10 ve çoklu monitör davranışı henüz tam olarak doğrulanmadı.
 - LimitsHalo yalnızca Codex ve Claude Code tarafından bildirilen limitleri gösterir; eksik kullanım verisini tahmin etmez.
 - Bildirim animasyonu Windows'un yerel bildirim verilerine bağlıdır.
