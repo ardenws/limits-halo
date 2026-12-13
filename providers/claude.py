@@ -70,6 +70,18 @@ def board_windows(payload, now):
     return windows(data, now)
 
 
+def claude_available(now=None, max_age=7 * 24 * 3600):
+    """A Claude source updated within the weekly window keeps the Claude row visible."""
+    now = (now or datetime.now(timezone.utc)).timestamp()
+    for path in (cache_path(), board_path()):
+        try:
+            if now - path.stat().st_mtime <= max_age:
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def read_limits(path=None, now=None):
     from models import LimitState
     now = now or datetime.now(timezone.utc)
@@ -107,6 +119,8 @@ def configure(enable, path):
     else:
         settings.pop("statusLine", None)
     atomic_save(path, settings)
+    if not enable:
+        cache_path().unlink(missing_ok=True)  # Otherwise the widget keeps an empty Claude row.
 
 
 if __name__ == "__main__":

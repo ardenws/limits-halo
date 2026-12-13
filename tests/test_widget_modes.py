@@ -86,6 +86,16 @@ class WidgetModeTests(unittest.TestCase):
         plain, glowing = renders
         self.assertNotEqual(plain.pixelColor(8, 21), glowing.pixelColor(8, 21))
 
+    def test_claude_icon_is_transparent_silhouette(self):
+        for theme, color in (("dark", (255, 255, 255)), ("light", (0x20, 0x2b, 0x38))):
+            icon = logo_image(theme, "claude")
+            self.assertEqual((icon.width(), icon.height()), (36, 36))
+            self.assertEqual(icon.pixelColor(0, 0).alpha(), 0)
+            self.assertGreater(icon.pixelColor(18, 18).alpha(), 200)
+            self.assertTrue(all(icon.pixelColor(x, y).getRgb()[:3] == color
+                                for y in range(36) for x in range(36)
+                                if icon.pixelColor(x, y).alpha() == 255))
+
 
 if __name__ == "__main__":
     unittest.main()

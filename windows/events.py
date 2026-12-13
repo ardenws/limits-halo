@@ -34,6 +34,7 @@ class ShellEvents(QObject):
     geometry_changed = Signal()
     buttons_changed = Signal()
     clock_changed = Signal()
+    foreground_changed = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -62,6 +63,8 @@ class ShellEvents(QObject):
         if event < 0x8000:
             if event == 3:  # EVENT_SYSTEM_FOREGROUND
                 self._remember_foreground(hwnd)
+                if hwnd:
+                    self.foreground_changed.emit(int(get_ancestor(hwnd, 2) or hwnd))
             self.stacking_changed.emit()
             return
         if not hwnd:

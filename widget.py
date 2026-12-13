@@ -106,19 +106,20 @@ def draw_mock_badge(painter, badge, label, badge_font):
     painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, label)
 
 
-@lru_cache(maxsize=2)
-def logo_image(taskbar_theme="dark"):
-    """Tint the supplied Codex silhouette for the chosen taskbar background."""
-    root = ElementTree.parse(Path(__file__).parent / "assets" / "codex-icon.svg").getroot()
+@lru_cache(maxsize=4)
+def logo_image(taskbar_theme="dark", name="codex"):
+    """Tint the supplied app silhouette for the chosen taskbar background."""
+    filename = f"{name}-icon.svg"
+    root = ElementTree.parse(Path(__file__).parent / "assets" / filename).getroot()
     image_node = root.find(".//{http://www.w3.org/2000/svg}image")
     if image_node is None:
-        raise ValueError("codex-icon.svg has no embedded image")
+        raise ValueError(f"{filename} has no embedded image")
     href = image_node.get("{http://www.w3.org/1999/xlink}href", "")
     if not href.startswith("data:image/png;base64,"):
-        raise ValueError("codex-icon.svg has an unsupported embedded image")
+        raise ValueError(f"{filename} has an unsupported embedded image")
     image = QImage.fromData(b64decode(href.split(",", 1)[1]), "PNG")
     if image.isNull():
-        raise ValueError("Could not decode codex-icon.svg image")
+        raise ValueError(f"Could not decode {filename} image")
     tinted = image.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
     painter = QPainter(tinted)
     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
@@ -127,15 +128,15 @@ def logo_image(taskbar_theme="dark"):
     return tinted
 
 
-def codex_glyph(painter, x, y, glow=0., glow_color="amber", taskbar_theme="dark"):
-    image = logo_image(taskbar_theme)
-    target = QRectF(x, y, 23, 23)
+def codex_glyph(painter, x, y, glow=0., glow_color="amber", taskbar_theme="dark", size=23, name="codex"):
+    image = logo_image(taskbar_theme, name)
+    target = QRectF(x, y, size, size)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
     if glow > 0:
         accent = QColor(NOTIFICATION_COLORS[glow_color][1])
-        center = QPointF(x + 11.5, y + 11.5)
-        radius = 16 + 13 * glow
+        center = QPointF(x + size / 2, y + size / 2)
+        radius = (16 + 13 * glow) * size / 23
         halo = QRadialGradient(center, radius)
         halo.setColorAt(0, QColor(accent.red(), accent.green(), accent.blue(), round(215 * glow)))
         halo.setColorAt(.55, QColor(accent.red(), accent.green(), accent.blue(), round(135 * glow)))
@@ -145,6 +146,10 @@ def codex_glyph(painter, x, y, glow=0., glow_color="amber", taskbar_theme="dark"
         painter.drawEllipse(center, radius, radius)
     painter.drawImage(target, image)
     painter.restore()
+
+
+PULSE_LOOPS = 3  # Then keep a quiet steady halo until the notification is seen.
+SETTLED_GLOW = .35
 
 
 def notification_glow(phase):
@@ -359,6 +364,7 @@ class LimitWidget(Overlay):
     cycle_requested = Signal()
     layout_changed = Signal()
     launch_requested = Signal()
+    claude_launch_requested = Signal()
     settings_requested = Signal()
 
     def __init__(self, config, is_mock=True, test_mode=False):
@@ -389,15 +395,20 @@ class LimitWidget(Overlay):
         self.logo_animation.setDuration(3_000)
         self.logo_animation.setStartValue(0.)
         self.logo_animation.setEndValue(1.)
-        self.logo_animation.setLoopCount(-1)
+        self.logo_animation.setLoopCount(PULSE_LOOPS)
         self.logo_animation.valueChanged.connect(self._logo_glow_changed)
+        self.logo_animation.finished.connect(self._logo_settled)
         self.minute_timer = QTimer(self)
         self.minute_timer.setInterval(60_000)
         self.minute_timer.timeout.connect(self.refresh_countdown)
         self.minute_timer.start()
 
+    def dual(self):
+        """Show Codex and Claude on separate rows once Claude data exists."""
+        return bool(self.claude or self.claude_available)
+
     def refresh_countdown(self):
-        if self.claude or self.claude_available:
+        if self.dual():
             self.update_accessibility()
         self.layout_changed.emit()
         if self.isVisible():
@@ -414,6 +425,11 @@ class LimitWidget(Overlay):
     def _logo_glow_changed(self, value):
         self.logo_glow = notification_glow(float(value))
         self.update(0, 0, 60, self.height())
+
+    def _logo_settled(self):
+        if self.notification_active:
+            self.logo_glow = SETTLED_GLOW
+            self.update(0, 0, 60, self.height())
 
     def pulse_logo(self):
         self.notification_active = True
@@ -448,7 +464,7 @@ class LimitWidget(Overlay):
 
     def empty_provider_text(self, name):
         if name == "Claude" and not self.claude:
-            return "Güncel veri yok" if self.config.language == "tr" else "No current data"
+            return tr("no_current_data", self.config.language)
         return "—"
 
     def provider_rows(self):
@@ -467,36 +483,43 @@ class LimitWidget(Overlay):
             yield name, items
 
     def paint_providers(self, painter, palette):
+        """Each row starts with its app emblem; the values follow the divider."""
         cfg = self.config
-        height = self.height() / 2
-        width = self.width() - 55
+        w, h = self.width(), self.height()
+        height = h / 2
+        glyph = min(23, max(14, round(height) - 4))
+        for row, name in enumerate(("codex", "claude")):
+            codex_glyph(painter, (43 - glyph) / 2, row * height + (height - glyph) / 2,
+                        self.logo_glow if name == "codex" else 0., cfg.notification_color,
+                        cfg.taskbar_theme, glyph, name)
+        painter.setPen(QPen(palette["divider"], 1))
+        painter.drawLine(43, 5, 43, h - 5)
+        painter.drawLine(49, round(height), w - 10, round(height))
+        left = 49
+        width = w - left - 12
         for row, (name, items) in enumerate(self.provider_rows()):
-            y = row * height
             size = min(13, max(10, int(height - 3)))
+            values = "    ".join(v for v, _ in items) or self.empty_provider_text(name)
             for scale in (cfg.font_scale, 100, 85, 75):
                 if scale > cfg.font_scale:
                     continue
                 metrics = QFontMetricsF(font(size, True, scale))
-                label = max(metrics.horizontalAdvance(s) for s in ("Codex", "Claude")) + 9
-                values = "    ".join(v for v, _ in items) or self.empty_provider_text(name)
-                if label + metrics.horizontalAdvance(values) <= width:
+                if metrics.horizontalAdvance(values) <= width:
                     break
             if cfg.show_countdown and not cfg.compact_view:
                 full = "    ".join(f"{v}  ·  {t}" for v, t in items)
-                if full and label + metrics.horizontalAdvance(full) <= width:
+                if full and metrics.horizontalAdvance(full) <= width:
                     values = full
-            text(painter, (47, y, label, height), name, palette["muted"], size, True, font_scale=scale)
-            text(painter, (47 + label, y, width - label, height), values,
+            text(painter, (left, row * height, width, height), values,
                  palette["text"], size, True, font_scale=scale)
-        painter.setPen(QPen(palette["divider"], 1))
-        painter.drawLine(47, round(height), self.width() - 10, round(height))
 
     def update_accessibility(self):
-        if self.claude or self.claude_available:
+        if self.dual():
             lines = [name + "  " + ("   ".join(v + "  " + t for v, t in items) or "—")
                      for name, items in self.provider_rows()]
             if self.claude:
-                lines.append("Claude  " + self.claude.last_updated.astimezone().strftime("%d.%m %H:%M"))
+                clock = "%H:%M" if self.config.clock_format == 24 else "%I:%M %p"
+                lines.append("Claude  " + self.claude.last_updated.astimezone().strftime("%d.%m " + clock))
             else:
                 lines.append(self.empty_provider_text("Claude"))
             self.setToolTip("\n".join(lines))
@@ -533,9 +556,7 @@ class LimitWidget(Overlay):
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
         p.fillRect(QRectF(fade_start, 0, w - fade_start, h), edge)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
-        if self.claude or self.claude_available:
-            codex_glyph(p, 12, (h - 23) / 2, self.logo_glow, self.config.notification_color,
-                        self.config.taskbar_theme)
+        if self.dual():
             self.paint_providers(p, palette)
             if self.error:
                 p.fillRect(QRectF(w - 6, 4, 3, 3), palette["status"])
@@ -597,7 +618,7 @@ class LimitWidget(Overlay):
             p.drawEllipse(QRectF(w - 6, 4, 3, 3))
 
     def minimum_width(self, height=48):
-        if self.claude or self.claude_available or self.config.compact_view:
+        if self.dual() or self.config.compact_view:
             return 240  # Compact content intentionally clips at the right edge.
         # Fonts stay legible; never draw overlapping labels in an impossible slot.
         for width in range(240, 1001, 4):
@@ -626,8 +647,11 @@ class LimitWidget(Overlay):
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.height() >= 38 and event.position().x() < 43:
-            self.stop_logo_pulse()
-            self.launch_requested.emit()
+            if self.dual() and event.position().y() >= self.height() / 2:
+                self.claude_launch_requested.emit()
+            else:
+                self.stop_logo_pulse()
+                self.launch_requested.emit()
             return
         if event.button() == Qt.MouseButton.RightButton:
             if self.test_mode:
@@ -643,7 +667,7 @@ class LimitWidget(Overlay):
         if self.notification_active:
             if self.logo_animation.state() == QVariantAnimation.State.Paused:
                 self.logo_animation.resume()
-            elif self.logo_animation.state() == QVariantAnimation.State.Stopped:
+            elif self.logo_glow == 0:  # Pulse queued while hidden; a settled halo stays quiet.
                 self.logo_animation.start()
 
     def hideEvent(self, event):

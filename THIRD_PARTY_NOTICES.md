@@ -20,3 +20,7 @@ The Qt GPLv3-only Virtual Keyboard module is unused. A local PyInstaller hook pr
 ## Codex icon
 
 `assets/codex-icon.svg` is the Codex icon, not the LimitsHalo app icon. It appears beside Codex limit data solely to identify the service those limits come from. The icon retains its original shape and proportions and is displayed in monochrome white for dark taskbars or monochrome charcoal for light taskbars. The notification pulse is drawn as a separate glow behind the icon. Codex and its marks belong to OpenAI. This asset is not covered by this project's Apache License 2.0. LimitsHalo is independent of and not endorsed by OpenAI. See [OpenAI's brand guidelines](https://openai.com/brand/) for mark usage terms.
+
+## Claude icon
+
+`assets/claude-icon.svg` is the Claude mark, rasterized from the [Simple Icons](https://simpleicons.org/) `claude` path. It appears beside Claude Code limit data solely to identify the service those limits come from, in the same monochrome treatment as the Codex icon. Claude and its marks belong to Anthropic. This asset is not covered by this project's Apache License 2.0. LimitsHalo is independent of and not endorsed by Anthropic.

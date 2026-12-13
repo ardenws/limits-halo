@@ -8,6 +8,7 @@ analysis = Analysis(
     pathex=[str(project)],
     binaries=[],
     datas=[(str(project / 'assets' / 'codex-icon.svg'), 'assets'),
+           (str(project / 'assets' / 'claude-icon.svg'), 'assets'),
            (str(project / 'assets' / 'limitshalo-brand.ico'), 'assets'),
            (str(project / 'config.example.json'), '.'),
            (str(project / 'LICENSE'), '.'),

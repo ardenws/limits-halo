@@ -40,12 +40,22 @@ class CodexTests(unittest.TestCase):
                 map_rate_limits(result)
 
     def test_repeated_launch_click_is_suppressed(self):
-        with patch.object(codex_launcher, "find_codex_window", return_value=None), \
-             patch.object(codex_launcher, "launch_codex") as launch:
-            codex_launcher._last_launch = 0
+        with patch.object(codex_launcher, "find_app_window", return_value=None), \
+             patch.object(codex_launcher, "launch_app") as launch, \
+             patch.dict(codex_launcher._last_launch, clear=True):
             codex_launcher.toggle_codex_window()
             codex_launcher.toggle_codex_window()
-            self.assertEqual(launch.call_count, 1)
+            codex_launcher.toggle_claude_window()
+            self.assertEqual([call.args[0] for call in launch.call_args_list],
+                             [codex_launcher.CODEX, codex_launcher.CLAUDE])
+
+    def test_desktop_app_paths(self):
+        codex = r"c:\program files\windowsapps\openai.codex_26.1_x64__2p2nqsd0c76g0\app\chatgpt.exe"
+        claude = r"c:\program files\windowsapps\claude_19.9_x64__pzs8sxrjxfjjc\app\claude.exe"
+        self.assertTrue(codex_launcher.matches(codex_launcher.CODEX, codex))
+        self.assertFalse(codex_launcher.matches(codex_launcher.CLAUDE, codex))
+        self.assertTrue(codex_launcher.matches(codex_launcher.CLAUDE, claude))
+        self.assertFalse(codex_launcher.matches(codex_launcher.CLAUDE, r"c:\users\x\.local\bin\claude.exe"))
 
     def test_provider_close_reaps_child_and_reader(self):
         provider = CodexLimitProvider(executable=sys.executable)

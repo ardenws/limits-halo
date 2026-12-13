@@ -1,8 +1,10 @@
-"""Find, activate, or launch the installed Codex desktop window."""
+"""Find, activate, or launch the installed Codex or Claude desktop window."""
 import ctypes as C
 from ctypes import wintypes as W
+from dataclasses import dataclass
 import logging
 import os
+from pathlib import Path
 import subprocess
 import threading
 import time
@@ -31,7 +33,24 @@ close_handle = kernel32.CloseHandle
 close_handle.argtypes = (W.HANDLE,)
 close_handle.restype = W.BOOL
 _launch_lock = threading.Lock()
-_last_launch = 0.
+
+
+@dataclass(frozen=True)
+class DesktopApp:
+    name: str
+    folders: tuple  # Lower-case path fragments of the installed app.
+    executables: tuple
+    titles: tuple
+    package: str  # MSIX package name.
+    app_id: str  # Application id inside the MSIX package.
+    fallback: tuple = ()  # Non-MSIX installs, relative to LOCALAPPDATA.
+
+
+CODEX = DesktopApp("Codex", ("\\openai.codex_", "\\openai\\codex\\app\\"), ("\\chatgpt.exe", "\\codex.exe"),
+                   ("codex", "chatgpt"), "OpenAI.Codex", "App")
+CLAUDE = DesktopApp("Claude", ("\\windowsapps\\claude_", "\\anthropicclaude\\"), ("\\claude.exe",),
+                    ("claude",), "Claude", "Claude", ("AnthropicClaude/claude.exe",))
+_last_launch = {}
 
 
 def _process_path(pid):
@@ -45,24 +64,33 @@ def _process_path(pid):
         close_handle(handle)
 
 
-def find_codex_window(preferred_hwnd=0):
-    """Choose a visible unowned main window from the Codex desktop package."""
+def window_path(hwnd):
+    pid = W.DWORD()
+    get_pid(hwnd, C.byref(pid))
+    return _process_path(pid.value)
+
+
+def matches(app, path):
+    return any(folder in path for folder in app.folders) and path.endswith(app.executables)
+
+
+def is_app_window(app, hwnd):
+    return bool(hwnd) and matches(app, window_path(hwnd))
+
+
+def find_app_window(app, preferred_hwnd=0):
+    """Choose a visible unowned main window from the desktop app."""
     candidates = []
     callback_type = C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
 
     def visit(hwnd, _):
         if not is_visible(hwnd) or get_owner(hwnd, 4) or get_style(hwnd, -20) & 0x80:
             return True
-        pid = W.DWORD()
-        get_pid(hwnd, C.byref(pid))
-        path = _process_path(pid.value)
-        if "\\openai.codex_" not in path and "\\openai\\codex\\app\\" not in path:
-            return True
-        if not path.endswith(("\\chatgpt.exe", "\\codex.exe")):
+        if not matches(app, window_path(hwnd)):
             return True
         title = C.create_unicode_buffer(512)
         get_title(hwnd, title, len(title))
-        score = (10 if title.value.lower() in ("codex", "chatgpt") else 0) + (2 if not is_iconic(hwnd) else 0)
+        score = (10 if title.value.lower() in app.titles else 0) + (2 if not is_iconic(hwnd) else 0)
         rect = W.RECT()
         area = max(0, rect.right - rect.left) * max(0, rect.bottom - rect.top) if get_rect(hwnd, C.byref(rect)) else 0
         candidates.append((score, area, int(hwnd)))
@@ -79,7 +107,11 @@ def find_codex_window(preferred_hwnd=0):
     return max(candidates, default=(0, 0, None))[2]
 
 
-def activate_codex_window(hwnd):
+def find_codex_window(preferred_hwnd=0):
+    return find_app_window(CODEX, preferred_hwnd)
+
+
+def activate_window(hwnd):
     if is_iconic(hwnd):
         show_window(hwnd, 9)  # SW_RESTORE
     else:
@@ -96,42 +128,63 @@ def activate_codex_window(hwnd):
                 return True
         finally:
             attach_input(own_thread, foreground_thread, False)
-    logging.debug("Windows declined Codex foreground activation")
+    logging.debug("Windows declined foreground activation")
     return False
 
 
-def launch_codex():
+activate_codex_window = activate_window
+
+
+def launch_app(app):
     """Resolve the installed MSIX package rather than storing a versioned exe path."""
     command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-               "(Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1 -ExpandProperty PackageFamilyName)"]
+               f"(Get-AppxPackage -Name {app.package} | Select-Object -First 1 -ExpandProperty PackageFamilyName)"]
     result = subprocess.run(command, capture_output=True, text=True, timeout=8,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     family = result.stdout.strip()
-    if result.returncode or not family.startswith("OpenAI.Codex_") or any(c.isspace() for c in family):
-        raise FileNotFoundError("Codex Desktop package is not installed")
-    os.startfile(f"shell:AppsFolder\\{family}!App")
+    if not result.returncode and family.startswith(app.package + "_") and not any(c.isspace() for c in family):
+        os.startfile(f"shell:AppsFolder\\{family}!{app.app_id}")
+        return
+    local = os.environ.get("LOCALAPPDATA")
+    for relative in app.fallback if local else ():
+        path = Path(local) / relative
+        if path.is_file():
+            os.startfile(str(path))
+            return
+    raise FileNotFoundError(f"{app.name} Desktop is not installed")
 
 
-def toggle_codex_window(last_non_taskbar_foreground=0, taskbar_hwnd=0):
-    """Minimize the foreground Codex window, or restore, activate, or launch it."""
+def launch_codex():
+    launch_app(CODEX)
+
+
+def toggle_app_window(app, last_non_taskbar_foreground=0, taskbar_hwnd=0):
+    """Minimize the foreground app window, or restore, activate, or launch it."""
     # Recheck under the lock so two quick clicks never launch two instances.
-    global _last_launch
     if not _launch_lock.acquire(blocking=False):
         return
     try:
         foreground = get_ancestor(get_foreground(), 2)
         effective_foreground = (last_non_taskbar_foreground
                                 if not foreground or foreground == taskbar_hwnd else foreground)
-        hwnd = find_codex_window(effective_foreground)
+        hwnd = find_app_window(app, effective_foreground)
         if hwnd:
             if not is_iconic(hwnd) and effective_foreground == hwnd:
-                show_window(hwnd, 6)  # SW_MINIMIZE; never close the Codex process.
+                show_window(hwnd, 6)  # SW_MINIMIZE; never close the app process.
             else:
-                activate_codex_window(hwnd)
-        elif time.monotonic() - _last_launch >= 10:
-            _last_launch = time.monotonic()
-            launch_codex()
+                activate_window(hwnd)
+        elif time.monotonic() - _last_launch.get(app.name, -10.) >= 10:
+            _last_launch[app.name] = time.monotonic()
+            launch_app(app)
     except (OSError, subprocess.SubprocessError) as error:
-        logging.warning("Codex launcher failed: %s", type(error).__name__)
+        logging.warning("%s launcher failed: %s", app.name, type(error).__name__)
     finally:
         _launch_lock.release()
+
+
+def toggle_codex_window(last_non_taskbar_foreground=0, taskbar_hwnd=0):
+    toggle_app_window(CODEX, last_non_taskbar_foreground, taskbar_hwnd)
+
+
+def toggle_claude_window(last_non_taskbar_foreground=0, taskbar_hwnd=0):
+    toggle_app_window(CLAUDE, last_non_taskbar_foreground, taskbar_hwnd)

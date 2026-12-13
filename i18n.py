@@ -19,7 +19,7 @@ STRINGS = {
         "mock": "MOCK DATA", "live": "LIVE", "remaining_limits": "Remaining limits",
         "unavailable": "Unavailable", "waiting": "Waiting for provider",
         "offline": "Offline · showing last data", "codex_unavailable": "Codex unavailable",
-        "example": "Example data", "synced": "Data up to date",
+        "example": "Example data", "synced": "Data up to date", "no_current_data": "No current data",
         "saving_failed": "Could not save setting", "startup_failed": "Could not change startup setting",
     },
     "tr": {
@@ -40,7 +40,7 @@ STRINGS = {
         "mock": "ÖRNEK VERİ", "live": "CANLI", "remaining_limits": "Kalan limitler",
         "unavailable": "Kullanılamıyor", "waiting": "Veri bekleniyor",
         "offline": "Çevrimdışı · son veri gösteriliyor", "codex_unavailable": "Codex kullanılamıyor",
-        "example": "Örnek veri", "synced": "Veriler güncel",
+        "example": "Örnek veri", "synced": "Veriler güncel", "no_current_data": "Güncel veri yok",
         "saving_failed": "Ayar kaydedilemedi", "startup_failed": "Açılış ayarı değiştirilemedi",
     },
 }

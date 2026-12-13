@@ -33,6 +33,31 @@ class NotificationWatcherTests(unittest.TestCase):
                 db.commit()
             self.assertTrue(watcher.check())
             self.assertFalse(watcher.check())
+            self.assertTrue(watcher.has_toasts)
+            with closing(sqlite3.connect(path)) as db:
+                db.execute("DELETE FROM Notification WHERE HandlerId = 1")
+                db.commit()
+            self.assertFalse(watcher.check())
+            self.assertFalse(watcher.has_toasts)
+
+    def test_first_toast_after_empty_store(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "notifications.db"
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    CREATE TABLE NotificationHandler (RecordId INTEGER PRIMARY KEY, PrimaryId TEXT);
+                    CREATE TABLE Notification (HandlerId INTEGER, Type TEXT, ArrivalTime INTEGER);
+                    INSERT INTO NotificationHandler VALUES (1, 'OpenAI.Codex_2p2nqsd0c76g0!App');
+                """)
+                db.commit()
+            watcher = CodexNotificationWatcher(path)
+            self.assertFalse(watcher.check())
+            with closing(sqlite3.connect(path)) as db:
+                db.execute("INSERT INTO Notification VALUES (1, 'toast', 100)")
+                db.commit()
+            self.assertTrue(watcher.check())  # Previously missed as a second baseline.
+            watcher.reset()
+            self.assertFalse(watcher.check())
 
 
 if __name__ == "__main__":

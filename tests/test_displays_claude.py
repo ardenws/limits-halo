@@ -5,11 +5,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QImage, QPainter
 
 from controller import Controller, Surface
-from providers.claude import capture, configure, read_limits
+from providers.claude import capture, claude_available, configure, read_limits
 from providers.mock import MockLimitProvider
 from settings import Config
 from widget import LimitWidget, WIDGET_PALETTES
@@ -52,15 +54,29 @@ class ClaudeTests(unittest.TestCase):
     def test_preserve_user_settings(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "settings.json"
+            cache = Path(root) / "claude-limits.json"
             path.write_text('{"other": true}')
-            configure(True, path)
-            self.assertIn("statusLine", json.loads(path.read_text()))
-            configure(False, path)
+            with patch("providers.claude.cache_path", return_value=cache):
+                configure(True, path)
+                self.assertIn("statusLine", json.loads(path.read_text()))
+                cache.write_text("{}")
+                configure(False, path)
+                self.assertFalse(cache.exists())
             self.assertEqual(json.loads(path.read_text()), {"other": True})
             path.write_text('{"statusLine": {"command": "custom"}}')
             with self.assertRaises(SystemExit):
                 configure(True, path)
             self.assertEqual(json.loads(path.read_text())["statusLine"]["command"], "custom")
+
+    def test_stale_source_hides_claude_row(self):
+        with tempfile.TemporaryDirectory() as root:
+            cache = Path(root) / "claude-limits.json"
+            cache.write_text("{}")
+            now = datetime.now(timezone.utc)
+            with patch("providers.claude.cache_path", return_value=cache), patch(
+                    "providers.claude.board_path", return_value=Path(root) / "missing"):
+                self.assertTrue(claude_available(now))
+                self.assertFalse(claude_available(now + timedelta(days=8)))
 
     def test_dual_display(self):
         app = QApplication.instance() or QApplication([])
@@ -74,6 +90,12 @@ class ClaudeTests(unittest.TestCase):
             widget.resize(240, 48)
             with QPainter(image) as painter:
                 widget.paint_providers(painter, WIDGET_PALETTES["dark"])
+            clicks = []
+            widget.launch_requested.connect(lambda: clicks.append("codex"))
+            widget.claude_launch_requested.connect(lambda: clicks.append("claude"))
+            for y in (10, 38):
+                QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=QPoint(20, y))
+            self.assertEqual(clicks, ["codex", "claude"])
         finally:
             widget.close()
 

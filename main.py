@@ -144,7 +144,7 @@ def main():
 
     from providers.mock import MockLimitProvider
     from providers.codex import CodexLimitProvider
-    from windows.codex_launcher import toggle_codex_window
+    from windows.codex_launcher import toggle_codex_window, toggle_claude_window
     from widget import LimitWidget
     from controller import Controller
     from tray import TrayControls
@@ -164,15 +164,16 @@ def main():
             app.quit()
         controller.stop(finish)
     tray = TrayControls(app, controller, settings_controls, stop_application)
-    def toggle_codex_from_widget():
-        if controller.stopping:
-            return
-        events = controller.events
-        foreground, taskbar = events.last_non_taskbar_foreground, events.taskbar_hwnd
-        controller.start_worker(
-            "codex-launcher",
-            lambda: toggle_codex_window(foreground, taskbar))
-    widget.launch_requested.connect(toggle_codex_from_widget)
+    def launcher(name, toggle):
+        def launch():
+            if controller.stopping:
+                return
+            events = controller.events
+            foreground, taskbar = events.last_non_taskbar_foreground, events.taskbar_hwnd
+            controller.start_worker(f"{name}-launcher", lambda: toggle(foreground, taskbar))
+        return launch
+    widget.launch_requested.connect(launcher("codex", toggle_codex_window))
+    widget.claude_launch_requested.connect(launcher("claude", toggle_claude_window))
     def ensure_shutdown():
         if not controller.stopping:
             controller.stop(lambda: None)

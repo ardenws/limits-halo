@@ -16,7 +16,13 @@ def notification_db_path():
 class CodexNotificationWatcher:
     def __init__(self, path=None):
         self.path = Path(path) if path is not None else notification_db_path()
+        self.reset()
+
+    def reset(self):
+        """Treat whatever is in the store at the next check as already seen."""
+        self.ready = False
         self.last_arrival = None
+        self.has_toasts = False
 
     def check(self):
         """Return true only for a Codex toast newer than the first observation."""
@@ -29,12 +35,17 @@ class CodexNotificationWatcher:
                   AND h.PrimaryId LIKE 'OpenAI.Codex\\_%!App' ESCAPE '\\'
             """).fetchone()
         latest = row[0]
+        self.has_toasts = latest is not None
+        if not self.ready:
+            # An empty store is a baseline too; the first later toast is new.
+            self.ready = True
+            self.last_arrival = latest
+            return False
         if latest is None:
             return False
-        if self.last_arrival is None or latest < self.last_arrival:
-            self.last_arrival = latest
-            return False
-        if latest > self.last_arrival:
+        if self.last_arrival is None or latest > self.last_arrival:
             self.last_arrival = latest
             return True
+        if latest < self.last_arrival:
+            self.last_arrival = latest
         return False

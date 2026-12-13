@@ -3,15 +3,14 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
-from PySide6.QtGui import QGuiApplication
-from windows.taskbar import secondary_taskbars, placement_matches
-from widget import LimitWidget
-from providers.claude import read_limits, board_path, cache_path
 from PySide6.QtCore import QObject, Signal, QTimer, QFileSystemWatcher
-from PySide6.QtGui import QWindow
-from windows.taskbar import (discover, free_slot, is_own_window,
+from PySide6.QtGui import QGuiApplication, QWindow
+from providers.claude import read_limits, claude_available
+from widget import LimitWidget
+from windows.taskbar import (discover, secondary_taskbars, free_slot, is_own_window, placement_matches,
                              apply_overlay_style, get_parent, place_on_taskbar)
 from windows.accessibility import button_bounds
+from windows.codex_launcher import CODEX, is_app_window
 from windows.events import ShellEvents
 from windows.notifications import CodexNotificationWatcher
 
@@ -71,6 +70,8 @@ class Controller(QObject):
         self.events.buttons_changed.connect(self.schedule_bounds)
         self.events.clock_changed.connect(self.rescan)
         widget.layout_changed.connect(self.schedule_geometry)
+        widget.launch_requested.connect(self.clear_notification)
+        self.events.foreground_changed.connect(self.foreground_changed)
         self.data_ready.connect(self.receive_data)
         self.bounds_ready.connect(self.receive_bounds)
         self.notification_ready.connect(self.receive_notification)
@@ -87,7 +88,6 @@ class Controller(QObject):
         self.notification_timer = QTimer(self)
         self.notification_timer.setInterval(1_000)
         self.notification_timer.timeout.connect(self.check_notifications)
-        self.notification_timer.start()
         self.notification_files = QFileSystemWatcher(self)
         self.notification_files.fileChanged.connect(self.schedule_notification_check)
         self.notification_files.directoryChanged.connect(self.schedule_notification_check)
@@ -95,7 +95,7 @@ class Controller(QObject):
         self.notification_debounce.setSingleShot(True)
         self.notification_debounce.timeout.connect(self.check_notifications)
         self.watch_notification_files()
-        self.check_notifications()
+        self.set_notification_watch(config.show_notification_pulse)
         self.claude_timer = QTimer(self)
         self.claude_timer.timeout.connect(self.refresh_claude)
         if not widget.is_mock:
@@ -147,8 +147,32 @@ class Controller(QObject):
         if callback:
             callback()
 
+    def set_notification_watch(self, enabled):
+        """Poll the notification store only while the logo pulse is wanted."""
+        if enabled and not self.notification_timer.isActive():
+            self.notification_watcher.reset()  # Toasts from while it was off are not new.
+            self.notification_timer.start()
+            self.check_notifications()
+        elif not enabled:
+            self.notification_timer.stop()
+            self.notification_debounce.stop()
+            self.clear_notification()
+
+    def clear_notification(self):
+        for surface in self.surfaces():
+            surface.widget.stop_logo_pulse()
+
+    def foreground_changed(self, hwnd):
+        # Seeing Codex by any route (taskbar, Alt+Tab, the toast) acknowledges the pulse.
+        if any(surface.widget.notification_active for surface in self.surfaces()):
+            try:
+                if is_app_window(CODEX, hwnd):
+                    self.clear_notification()
+            except OSError:
+                pass
+
     def check_notifications(self):
-        if self.stopping or self.notification_busy:
+        if self.stopping or self.notification_busy or not self.notification_timer.isActive():
             return
         self.notification_busy = True
         def work():
@@ -181,9 +205,13 @@ class Controller(QObject):
                 self.notification_error_reported = True
         else:
             self.notification_error_reported = False
-            if is_new and self.config.show_notification_pulse:
+            if not self.config.show_notification_pulse:
+                return
+            if is_new:
                 for surface in self.surfaces():
                     surface.widget.pulse_logo()
+            elif not self.notification_watcher.has_toasts:
+                self.clear_notification()  # Dismissed from the notification center.
 
     def apply_config(self, config):
         if self.stopping:
@@ -193,9 +221,8 @@ class Controller(QObject):
             widget = surface.widget
             widget.config = config
             widget.update_accessibility()
-            if not config.show_notification_pulse:
-                widget.stop_logo_pulse()
             widget.refresh_countdown()
+        self.set_notification_watch(config.show_notification_pulse)
         self.reposition()
         self.config_changed.emit(config)
 
@@ -238,7 +265,7 @@ class Controller(QObject):
         if self.stopping or self.widget.is_mock:
             return
         state = read_limits()
-        available = bool(state or board_path().is_file() or cache_path().is_file())
+        available = bool(state) or claude_available()
         for surface in self.surfaces():
             if state != surface.widget.claude or available != surface.widget.claude_available:
                 surface.widget.claude = state
@@ -354,6 +381,7 @@ class Controller(QObject):
             if hwnd not in self.secondary:
                 widget = LimitWidget(self.config, self.widget.is_mock, self.widget.test_mode)
                 widget.launch_requested.connect(self.widget.launch_requested.emit)
+                widget.claude_launch_requested.connect(self.widget.claude_launch_requested.emit)
                 widget.cycle_requested.connect(self.cycle)
                 widget.settings_requested.connect(self.widget.settings_requested.emit)
                 widget.layout_changed.connect(self.schedule_geometry)

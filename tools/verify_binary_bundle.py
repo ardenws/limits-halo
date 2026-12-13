@@ -21,6 +21,7 @@ REQUIRED_FILES = (
     "_internal/PySide6/Qt6Widgets.dll",
     "_internal/PySide6/plugins/platforms/qwindows.dll",
     "_internal/assets/codex-icon.svg",
+    "_internal/assets/claude-icon.svg",
 )
 
 

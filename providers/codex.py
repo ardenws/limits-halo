@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from models import LimitState
 from providers.base import LimitProvider
+from version import VERSION
 
 
 def _find_codex_executable():
@@ -100,7 +101,7 @@ class CodexLimitProvider(LimitProvider):
             self.reader = threading.Thread(target=read, daemon=True, name="codex-app-server-reader")
             self.reader.start()
         self._request("initialize", {"clientInfo": {
-            "name": "ai_limit_monitor", "title": "LimitsHalo", "version": "0.1.0-beta"}})
+            "name": "ai_limit_monitor", "title": "LimitsHalo", "version": VERSION}})
         self._send({"method": "initialized", "params": {}})
 
     def _send(self, message):

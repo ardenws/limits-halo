@@ -10,10 +10,10 @@ New-Item -ItemType Directory -Path $taskStage -Force | Out-Null
 $taskFiles = @(
     '.gitignore','README.md','LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','RELEASE_NOTES.md','requirements.txt','config.example.json',
     'LICENSES/GPL-3.0.txt','LICENSES/LGPL-3.0.txt','LICENSES/PyInstaller-COPYING.txt','LICENSES/Python-PSF.txt',
-    'main.py','paths.py','settings.py','settings_ui.py','i18n.py','startup.py','start.ps1','build.ps1','package-source.ps1',
+    'main.py','version.py','paths.py','settings.py','settings_ui.py','i18n.py','startup.py','start.ps1','build.ps1','package-source.ps1',
     'LimitsHalo.spec','controller.py','models.py','time_helpers.py','widget.py',
     'hooks/hook-PySide6.QtGui.py',
-    'assets/codex-icon.svg','assets/limitshalo-brand.ico','assets/limitshalo-brand-light.ico',
+    'assets/codex-icon.svg','assets/claude-icon.svg','assets/limitshalo-brand.ico','assets/limitshalo-brand-light.ico',
     'tools/generate_preview.py','tools/make_limits_halo_brand_icon.py','tools/verify_binary_bundle.py',
     'providers/__init__.py','providers/base.py','providers/claude.py','providers/codex.py','providers/mock.py',
     'windows/__init__.py','windows/accessibility.py','windows/codex_launcher.py',
@@ -30,7 +30,9 @@ foreach ($taskRelative in $taskFiles) {
     Copy-Item -LiteralPath $taskSource -Destination $taskDestination
 }
 New-Item -ItemType Directory -Path $taskRelease -Force | Out-Null
-$taskZip = Join-Path $taskRelease 'LimitsHalo-0.1.0-beta-source.zip'
+$taskVersion = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $taskRoot 'version.py')), 'VERSION = "([^"]+)"').Groups[1].Value
+if (-not $taskVersion) { throw 'version.py has no VERSION.' }
+$taskZip = Join-Path $taskRelease "LimitsHalo-$taskVersion-source.zip"
 if (Test-Path -LiteralPath $taskZip) { Remove-Item -LiteralPath $taskZip -Force }
 Compress-Archive -Path (Join-Path $taskStage '*') -DestinationPath $taskZip -CompressionLevel Optimal
 Write-Output $taskZip

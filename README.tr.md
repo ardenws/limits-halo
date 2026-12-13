@@ -16,14 +16,15 @@ Mevcut Codex Desktop oturumunu yerel olarak kullanır. **API anahtarı gerekmez.
 
 ## İndir
 
-En güncel Windows kurulum dosyasını [GitHub Releases](https://github.com/arden-works/limits-halo/releases) sayfasından indirin.
+En güncel Windows kurulum dosyasını [GitHub Releases](https://github.com/ardenws/limits-halo/releases) sayfasından indirin.
 
 > Kurulum dosyası şu anda dijital olarak imzalanmamıştır; Windows SmartScreen uyarı gösterebilir.
 
 ## Kullanım
 
 - Kalan 5 saatlik ve haftalık limitlerin doğrudan Windows görev çubuğunda görünür.
-- Codex simgesine tıklayarak Codex'i açabilir, öne getirebilir veya simge durumuna küçültebilirsin.
+- Codex simgesine tıklayarak Codex'i açabilir, öne getirebilir veya simge durumuna küçültebilirsin. Claude satırı görünüyorsa Claude simgesi aynı şeyi Claude Desktop için yapar.
+- Yeni Codex bildiriminde logo üç kez ışıldar, sonra Codex'e bakana veya bildirimi kapatana kadar sakin bir halede kalır. Ayarlar → Bildirim rengi → **Bildirim Yok** ile tamamen kapanır. LimitsHalo ses çalmaz.
 - Bildirim alanı menüsünden **Ayarlar**'a, kullanım verisini yenilemeye, başlangıçta çalıştırma seçeneğine ve LimitsHalo'dan çıkışa erişebilirsin.
 - Ayarların bilgisayarında yerel olarak tutulur.
 - Açık renk görev çubuğunda koyu yazı, çizgi ve barlar için Ayarlar → **Görev çubuğu → Açık** seçeneğini kullan. **Koyu** seçeneği mevcut görünümü korur. Bu seçim manueldir ve anında kaydedilir. Bu ayar güncel kaynak kodda bulunur; yayımlanmış `v0.1.0-beta` kurulum paketi henüz bu ayarı içermez.
@@ -53,7 +54,7 @@ Bildirim alanında LimitsHalo simgesine sağ tıklayıp Ayarlar’ı seçin. Ayn
 
 LimitsHalo mevcutsa `~/.claude/session-board/limits.json` dosyasını salt okunur olarak kullanır. Bu dosya yoksa veya güncellenmiyorsa aşağıdaki isteğe bağlı bağlantıyı kullanabilirsiniz. Kayıt var ama süresi geçmişse Claude satırında “Güncel veri yok” görünür.
 
-Python 3.10+ ile proje dizininde `python providers/claude.py --enable` çalıştırın. Mevcut özel durum satırı korunur. Claude Code’u yeniden açıp ilk yanıtı aldıktan sonra [durum satırı](https://code.claude.com/docs/en/statusline) limit bildirirse ikinci satır en geç 10 saniyede görünür. Komut bu klasöre bağlıdır. Taşımadan önce `python providers/claude.py --disable` çalıştırın.
+Python 3.10+ ile proje dizininde `python providers/claude.py --enable` çalıştırın. Zaten özel bir durum satırın varsa ona dokunulmaz ve komut durur; köprüyü o durumda elle eklemen gerekir. Claude Code’u yeniden açıp ilk yanıtı aldıktan sonra [durum satırı](https://code.claude.com/docs/en/statusline) limit bildirirse ikinci satır en geç 10 saniyede görünür. Komut bu klasöre bağlıdır. Taşımadan önce `python providers/claude.py --disable` çalıştırın; bu komut kayıtlı Claude verisini de siler. Bir hafta güncellenmeyen Claude verisinde ikinci satır kendiliğinden kalkar.
 
 Yalnızca kullanılan yüzdeler ve yenilenme zamanları `%LOCALAPPDATA%\LimitsHalo\claude-limits.json` dosyasına yazılır. Claude verisi son bildirilen değerdir. Güncelleme zamanı araç ipucunda görünür. Süresi dolan limitler gizlenir. İki satırda aynı zaman aralığı ayarları kullanılır.
 
@@ -70,4 +71,4 @@ LimitsHalo kaynak kodu [Apache License 2.0](LICENSE) kapsamında lisanslanmışt
 
 Üçüncü taraf bileşenler ve ticari markalar için [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) dosyasına bakın.
 
-LimitsHalo bağımsız bir projedir; OpenAI ile bağlantılı değildir ve OpenAI tarafından desteklenmemektedir.
+LimitsHalo bağımsız bir projedir; OpenAI veya Anthropic ile bağlantılı değildir ve bunlar tarafından desteklenmemektedir.

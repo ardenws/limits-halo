@@ -1,5 +1,7 @@
 #define AppName "LimitsHalo"
-#define AppVersion "0.2.2-beta"
+#ifndef AppVersion
+  #error AppVersion comes from version.py; build with build.ps1
+#endif
 #define AppExe "LimitsHalo.exe"
 
 [Setup]
@@ -15,7 +17,7 @@ DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 PrivilegesRequired=lowest
 OutputDir=..\artifacts\release
-OutputBaseFilename=LimitsHalo-0.2.2-beta-Setup
+OutputBaseFilename=LimitsHalo-{#AppVersion}-Setup
 SetupIconFile=..\assets\limitshalo-brand.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2

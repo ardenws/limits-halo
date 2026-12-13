@@ -16,14 +16,15 @@ It uses your existing signed-in Codex Desktop session locally. **No API key is r
 
 ## Download
 
-Download the latest Windows installer from [GitHub Releases](https://github.com/arden-works/limits-halo/releases).
+Download the latest Windows installer from [GitHub Releases](https://github.com/ardenws/limits-halo/releases).
 
 > The installer is currently unsigned, so Windows SmartScreen may display a warning.
 
 ## How to use
 
 - Your remaining 5-hour and weekly limits are shown directly on the Windows taskbar.
-- Click the Codex icon to open, focus, or minimize Codex.
+- Click the Codex icon to open, focus, or minimize Codex. When the Claude row is shown, its Claude icon does the same for Claude Desktop.
+- A new Codex notification makes the logo pulse three times, then keeps a quiet halo until you look at Codex or dismiss the notification. Settings → Notification color → **No notifications** turns it off. LimitsHalo plays no sound.
 - Open the tray menu to access **Settings**, refresh usage, manage startup behavior, or quit LimitsHalo.
 - Settings are stored locally on your computer.
 - In Settings, set **Taskbar** to **Light** for dark text, lines, and bars on a light taskbar, or **Dark** for the original appearance. This is a manual choice and is saved immediately. This setting is available in the current source code; the published `v0.1.0-beta` installer does not include it yet.
@@ -53,7 +54,7 @@ Right-click the tray icon and choose Settings, or open LimitsHalo Settings from 
 
 LimitsHalo also reads `~/.claude/session-board/limits.json` if available. Expired data is labeled “No current data”. The following optional bridge can be used when the file is missing or no longer updated.
 
-Run `python providers/claude.py --enable` with Python 3.10+ from this checkout. Existing custom status lines are preserved. Restart Claude Code. When its [status line](https://code.claude.com/docs/en/statusline) reports limits after a response, a second row appears within ten seconds. Run `python providers/claude.py --disable` before moving this checkout.
+Run `python providers/claude.py --enable` with Python 3.10+ from this checkout. If you already have a custom status line, it is left untouched and the command stops; add the bridge manually in that case. Restart Claude Code. When its [status line](https://code.claude.com/docs/en/statusline) reports limits after a response, a second row appears within ten seconds. Run `python providers/claude.py --disable` before moving this checkout; it also deletes the stored Claude data. The second row goes away by itself when Claude data has not been updated for a week.
 
 Only used percentages and reset timestamps are stored in `%LOCALAPPDATA%\LimitsHalo\claude-limits.json`. Claude values reflect the last report. Hover for its timestamp. Expired windows disappear. Both rows share the selected time windows.
 
@@ -70,4 +71,4 @@ LimitsHalo source code is licensed under the [Apache License 2.0](LICENSE). Copy
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party components and trademarks.
 
-LimitsHalo is an independent project and is not affiliated with or endorsed by OpenAI.
+LimitsHalo is an independent project and is not affiliated with or endorsed by OpenAI or Anthropic.
