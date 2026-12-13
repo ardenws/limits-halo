@@ -15,10 +15,10 @@ $taskFiles = @(
     'hooks/hook-PySide6.QtGui.py',
     'assets/codex-icon.svg','assets/limitshalo-brand.ico','assets/limitshalo-brand-light.ico',
     'tools/generate_preview.py','tools/make_limits_halo_brand_icon.py','tools/verify_binary_bundle.py',
-    'providers/__init__.py','providers/base.py','providers/codex.py','providers/mock.py',
+    'providers/__init__.py','providers/base.py','providers/claude.py','providers/codex.py','providers/mock.py',
     'windows/__init__.py','windows/accessibility.py','windows/codex_launcher.py',
     'windows/events.py','windows/notifications.py','windows/taskbar.py',
-    'tests/test_core.py','tests/test_codex.py','tests/test_controller.py','tests/test_notifications.py',
+    'tests/test_displays_claude.py','tests/test_core.py','tests/test_codex.py','tests/test_controller.py','tests/test_notifications.py',
     'tests/test_settings_ui.py','tests/test_tray.py','tests/test_widget_modes.py',
     'tests/verify_ui.py','tests/verify_zorder.py','tests/window_fixture.py'
 )

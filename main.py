@@ -5,12 +5,28 @@ import sys
 from paths import APP_NAME, data_dir, config_path
 
 
+class SettingsLauncher:
+    def __init__(self, path):
+        self.path = path.resolve()
+
+    def show_settings(self):
+        import os
+        import subprocess
+        command = [sys.executable]
+        if not getattr(sys, "frozen", False):
+            command.append(str(Path(__file__).resolve()))
+        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+        child = subprocess.Popen(command + ["--settings", "--config", str(self.path)], env=env)
+        logging.info("Settings command started process %d", child.pid)
+
+
 def main():
     parser = argparse.ArgumentParser(description="LimitsHalo · Windows taskbar overlay")
     parser.add_argument("--test", action="store_true", help="Right-click to cycle 5 / 40 / 72 / 88 / 97 / 100 percent")
     parser.add_argument("--mock", action="store_true", help="Use example data without test interactions")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--startup", choices=("enable", "disable"))
+    parser.add_argument("--settings", action="store_true", help="Open the standalone settings window")
     parser.add_argument("--quit", action="store_true", help="Close the running instance")
     args = parser.parse_args()
     if sys.platform != "win32":
@@ -20,7 +36,7 @@ def main():
         set_enabled(args.startup == "enable")
         print(f"Windows login startup: {args.startup}d")
         return 0
-    from PySide6.QtCore import QLockFile, QStandardPaths, QThread
+    from PySide6.QtCore import QLockFile, QStandardPaths, QThread, QTimer
     from PySide6.QtNetwork import QLocalServer, QLocalSocket
     from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv[:1])
@@ -29,13 +45,21 @@ def main():
     import getpass
     import hashlib
     name = "ai-limit-monitor-" + hashlib.sha256(getpass.getuser().encode()).hexdigest()[:16]
-    if args.quit:
+    widget_name = name
+    if args.settings:
+        name += "-settings"
+
+    def send_command(command, destination=name):
         socket = QLocalSocket()
-        socket.connectToServer(name)
+        socket.connectToServer(destination)
         if socket.waitForConnected(500):
-            socket.write(b"quit\n")
+            socket.write(command + b"\n")
             socket.waitForBytesWritten(500)
+            socket.waitForReadyRead(1200)
             socket.disconnectFromServer()
+
+    if args.quit:
+        send_command(b"quit")
         return 0
     from settings import Config
     selected_config_path = args.config or config_path()
@@ -44,17 +68,28 @@ def main():
     except (OSError, ValueError, TypeError) as error:
         raise RuntimeError(f"Could not load {selected_config_path}: {error}") from error
     from logging.handlers import RotatingFileHandler
-    handler = RotatingFileHandler(data_dir() / "widget.log", maxBytes=256_000, backupCount=1, encoding="utf-8")
-    logging.basicConfig(level=logging.WARNING, handlers=[handler], format="%(asctime)s %(levelname)s %(message)s")
+    handler = RotatingFileHandler(data_dir() / ("settings.log" if args.settings else "widget.log"), maxBytes=256_000, backupCount=1, encoding="utf-8")
+    logging.basicConfig(level=logging.INFO, handlers=[handler], format="%(asctime)s %(levelname)s %(message)s")
     lock = QLockFile(str(Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.TempLocation)) / f"{name}.lock"))
     if not lock.tryLock(0):
-        print("LimitsHalo is already running.")
+        send_command(b"settings")
         return 0
     server = QLocalServer()
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
     if not server.listen(name):
         lock.unlock()
         raise RuntimeError(f"Could not start local command server: {server.errorString()}")
+    def handle_command(command):
+        if command == b"quit":
+            stop_application()
+        elif command == b"settings":
+            settings_controls.show_settings()
+        elif command == b"reload" and not args.settings:
+            try:
+                controller.apply_config(Config.load(selected_config_path))
+            except (ValueError, OSError, TypeError):
+                logging.exception("Settings reload failed")
+
     connections = {}
     def accept():
         while server.hasPendingConnections():
@@ -70,8 +105,10 @@ def main():
                     return
                 if b"\n" in pending:
                     command, _, _ = pending.partition(b"\n")
-                    if command == b"quit":
-                        stop_application()
+                    if command in (b"quit", b"settings", b"reload"):
+                        socket.write(b"ok\n")
+                        socket.flush()
+                        QTimer.singleShot(0, lambda cmd=command: handle_command(cmd))
                     socket.disconnectFromServer()
             def disconnected(socket=socket):
                 pending = connections.pop(socket, None)
@@ -83,18 +120,40 @@ def main():
             if socket.bytesAvailable():
                 read()
     server.newConnection.connect(accept)
+    if args.settings:
+        from settings_ui import SettingsControls
+
+        class Preferences:
+            def __init__(self):
+                self.config = config
+
+            def apply_config(self, updated):
+                self.config = updated
+                send_command(b"reload", widget_name)
+
+        settings_controls = SettingsControls(Preferences(), selected_config_path)
+        stop_application = app.quit
+        settings_controls.settings.finished.connect(app.quit)
+        app.setQuitOnLastWindowClosed(True)
+        QTimer.singleShot(0, settings_controls.show_settings)
+        try:
+            return app.exec()
+        finally:
+            server.close()
+            lock.unlock()
+
     from providers.mock import MockLimitProvider
     from providers.codex import CodexLimitProvider
     from windows.codex_launcher import toggle_codex_window
     from widget import LimitWidget
     from controller import Controller
-    from settings_ui import SettingsControls
     from tray import TrayControls
     provider = (MockLimitProvider(config.mock_five_hour_percent, config.mock_weekly_percent)
                 if args.test or args.mock else CodexLimitProvider())
     widget = LimitWidget(config, is_mock=provider.is_mock, test_mode=args.test)
     controller = Controller(widget, provider, config)
-    settings_controls = SettingsControls(controller, selected_config_path)
+    settings_controls = SettingsLauncher(selected_config_path)
+    widget.settings_requested.connect(settings_controls.show_settings)
     shutting_down = False
     def stop_application():
         nonlocal shutting_down
@@ -102,9 +161,6 @@ def main():
             return
         shutting_down = True
         def finish():
-            # A Qt window parented to Explorer must be detached before quit.
-            widget.windowHandle().setParent(None)
-            controller.taskbar_window = None
             app.quit()
         controller.stop(finish)
     tray = TrayControls(app, controller, settings_controls, stop_application)
@@ -125,7 +181,6 @@ def main():
             QThread.msleep(10)
     app.aboutToQuit.connect(ensure_shutdown)
     app.aboutToQuit.connect(widget.close)
-    app.aboutToQuit.connect(settings_controls.settings.close)
     app.aboutToQuit.connect(tray.tray.hide)
     result = app.exec()
     server.close()

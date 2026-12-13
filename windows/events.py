@@ -22,7 +22,7 @@ class ShellMessages(QAbstractNativeEventFilter):
 
     def nativeEventFilter(self, event_type, message):
         msg = W.MSG.from_address(int(message))
-        if msg.message in (self.taskbar_created, 0x7E, 0x1A):
+        if msg.message in (self.taskbar_created, 0x7E, 0x1A, 0x02E0, 0x0218, 0x02E3):
             self.owner.geometry_changed.emit()
         elif msg.message == 0x1E:  # WM_TIMECHANGE
             self.owner.clock_changed.emit()
@@ -38,6 +38,7 @@ class ShellEvents(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.taskbar_hwnd = find_window("Shell_TrayWnd", None)
+        self.secondary_hwnds = set()
         self.last_non_taskbar_foreground = 0
         self._remember_foreground(get_foreground())
         self._callback = CALLBACK(self._event)
@@ -66,10 +67,11 @@ class ShellEvents(QObject):
         if not hwnd:
             return
         root = get_ancestor(hwnd, 2)
-        is_shell = hwnd == self.taskbar_hwnd or root == self.taskbar_hwnd
+        is_bar = hwnd == self.taskbar_hwnd or hwnd in self.secondary_hwnds
+        is_shell = is_bar or root == self.taskbar_hwnd or root in self.secondary_hwnds
         if is_shell:
             if event in (0x8000, 0x8001, 0x8002, 0x8003, 0x800B):
-                self.geometry_changed.emit() if hwnd == self.taskbar_hwnd and object_id == 0 else self.buttons_changed.emit()
+                self.geometry_changed.emit() if is_bar and object_id == 0 else self.buttons_changed.emit()
             if event in (0x8002, 0x8004, 0x800B):
                 self.stacking_changed.emit()
         elif event == 0x8004 or (event in (0x8002, 0x800B) and object_id == 0):
@@ -78,7 +80,7 @@ class ShellEvents(QObject):
 
     def _remember_foreground(self, hwnd):
         root = get_ancestor(hwnd, 2) if hwnd else 0
-        if root and root != self.taskbar_hwnd:
+        if root and root != self.taskbar_hwnd and root not in self.secondary_hwnds:
             self.last_non_taskbar_foreground = int(root)
 
     def close(self):

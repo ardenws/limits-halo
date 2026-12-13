@@ -60,7 +60,7 @@ def sample():
         get_rect(hwnd, C.byref(rect))
         is_front = user32.WindowFromPoint(W.POINT(rect.left + 100, (rect.top + rect.bottom) // 2)) == hwnd
         preserved = get_foreground() != int(widget.winId())
-        attached = get_parent(hwnd) == controller.taskbar.hwnd
+        attached = get_parent(hwnd) == controller.primary.taskbar.hwnd
         if widget.isVisible() and attached and preserved:
             checks.append({"step": item["step"], "action": item["action"],
                            "verified_after_ms": round(elapsed * 1000, 1),

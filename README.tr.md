@@ -45,11 +45,23 @@ python -m venv .venv
 
 İlk çalıştırmada `config.example.json`, dosya henüz yoksa yerel ve Git tarafından yok sayılan `config.json` dosyasına kopyalanır. Widget'ı kapatmak için `main.py --quit` komutunu çalıştırın. Geliştirme amaçlı `--mock` ve `--test` seçenekleri örnek verileri belirgin biçimde işaretler; `--test` ayrıca sağ tıklamayla örnek yüzdeler arasında geçiş yapmanızı sağlar.
 
+## Ayarlar
+
+Bildirim alanında LimitsHalo simgesine sağ tıklayıp Ayarlar’ı seçin. Aynı pencereyi Başlat menüsünden LimitsHalo Settings ile açabilirsiniz. Değişiklikler çalışan widget’lara hemen iletilir.
+
+## Claude Code
+
+LimitsHalo mevcutsa `~/.claude/session-board/limits.json` dosyasını salt okunur olarak kullanır. Bu dosya yoksa veya güncellenmiyorsa aşağıdaki isteğe bağlı bağlantıyı kullanabilirsiniz. Kayıt var ama süresi geçmişse Claude satırında “Güncel veri yok” görünür.
+
+Python 3.10+ ile proje dizininde `python providers/claude.py --enable` çalıştırın. Mevcut özel durum satırı korunur. Claude Code’u yeniden açıp ilk yanıtı aldıktan sonra [durum satırı](https://code.claude.com/docs/en/statusline) limit bildirirse ikinci satır en geç 10 saniyede görünür. Komut bu klasöre bağlıdır. Taşımadan önce `python providers/claude.py --disable` çalıştırın.
+
+Yalnızca kullanılan yüzdeler ve yenilenme zamanları `%LOCALAPPDATA%\LimitsHalo\claude-limits.json` dosyasına yazılır. Claude verisi son bildirilen değerdir. Güncelleme zamanı araç ipucunda görünür. Süresi dolan limitler gizlenir. İki satırda aynı zaman aralığı ayarları kullanılır.
+
 ## Bilinen sınırlamalar
 
-- Şu anda birincil yatay Windows görev çubuğunu hedefler.
+- Her monitörde yatay Windows görev çubuğu açık olmalı ve solda yeterli boş alan bulunmalıdır.
 - Windows 10 ve çoklu monitör davranışı henüz tam olarak doğrulanmadı.
-- LimitsHalo yalnızca Codex'in sağladığı limitleri gösterir; eksik kullanım verisini tahmin etmez.
+- LimitsHalo yalnızca Codex ve Claude Code tarafından bildirilen limitleri gösterir; eksik kullanım verisini tahmin etmez.
 - Bildirim animasyonu Windows'un yerel bildirim verilerine bağlıdır.
 
 ## Lisans

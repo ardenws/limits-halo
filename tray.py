@@ -1,7 +1,8 @@
 """Notification-area access to settings and application actions."""
 from pathlib import Path
+import logging
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QUrl, QTimer
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
@@ -18,7 +19,10 @@ class TrayControls:
         self.tray.setToolTip(APP_NAME)
         self.menu = QMenu()
         self.settings_action = self.menu.addAction("")
-        self.settings_action.triggered.connect(settings_controls.show_settings)
+        self.settings_timer = QTimer(self.menu)
+        self.settings_timer.setSingleShot(True)
+        self.settings_timer.timeout.connect(self._open_settings)
+        self.settings_action.triggered.connect(self._queue_settings)
         self.refresh_action = self.menu.addAction("")
         self.refresh_action.triggered.connect(controller.refresh)
         self.website_action = self.menu.addAction("Website - arden.ws")
@@ -32,6 +36,18 @@ class TrayControls:
         controller.config_changed.connect(lambda config: self.retranslate(config.language))
         self.retranslate(controller.config.language)
         self.tray.show()
+
+    def _queue_settings(self, checked=False):
+        # Let the Windows tray popup release focus before activating the dialog.
+        logging.info("Tray settings action received")
+        self.menu.hide()
+        self.settings_timer.start(0)
+
+    def _open_settings(self):
+        try:
+            self.settings_controls.show_settings()
+        except Exception:
+            logging.exception("Could not open settings from the tray")
 
     def retranslate(self, language):
         self.settings_action.setText(tr("settings", language))

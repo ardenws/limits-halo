@@ -2,6 +2,11 @@
 import logging
 import threading
 import time
+from dataclasses import dataclass
+from PySide6.QtGui import QGuiApplication
+from windows.taskbar import secondary_taskbars, placement_matches
+from widget import LimitWidget
+from providers.claude import read_limits, board_path, cache_path
 from PySide6.QtCore import QObject, Signal, QTimer, QFileSystemWatcher
 from PySide6.QtGui import QWindow
 from windows.taskbar import (discover, free_slot, is_own_window,
@@ -9,6 +14,16 @@ from windows.taskbar import (discover, free_slot, is_own_window,
 from windows.accessibility import button_bounds
 from windows.events import ShellEvents
 from windows.notifications import CodexNotificationWatcher
+
+
+@dataclass(eq=False)
+class Surface:
+    widget: LimitWidget
+    taskbar: object = None
+    parent: object = None
+    occupied: list | None = None
+    next_scan: float = 0
+    busy: bool = False
 
 
 class Controller(QObject):
@@ -26,14 +41,12 @@ class Controller(QObject):
         self._stop_timer = QTimer(self)
         self._stop_timer.setInterval(50)
         self._stop_timer.timeout.connect(self._finish_stop)
-        self.taskbar = None
-        self.taskbar_window = None
-        self.occupied = None
-        self.bounds_busy = self.provider_busy = False
+        self.primary = Surface(widget)
+        self.secondary = {}
+        self.provider_busy = False
         self.notification_busy = False
         self.notification_error_reported = False
         self.notification_watcher = CodexNotificationWatcher()
-        self.next_bounds = 0
         self.events = ShellEvents(self)
         self.stack_timer = QTimer(self)
         self.stack_timer.setSingleShot(True)
@@ -45,9 +58,18 @@ class Controller(QObject):
         self.buttons_timer.setSingleShot(True)
         self.buttons_timer.timeout.connect(self.refresh_bounds)
         self.events.stacking_changed.connect(self.schedule_stacking)
-        self.events.geometry_changed.connect(self.schedule_geometry)
+        self.events.geometry_changed.connect(self.display_changed)
+        self.settle_timer = QTimer(self)
+        self.settle_timer.setSingleShot(True)
+        self.settle_timer.timeout.connect(self.rescan)
+        app = QGuiApplication.instance()
+        app.screenAdded.connect(self.watch_screen)
+        app.screenRemoved.connect(self.display_changed)
+        app.primaryScreenChanged.connect(self.display_changed)
+        for screen in app.screens():
+            self.watch_screen(screen)
         self.events.buttons_changed.connect(self.schedule_bounds)
-        self.events.clock_changed.connect(widget.refresh_countdown)
+        self.events.clock_changed.connect(self.rescan)
         widget.layout_changed.connect(self.schedule_geometry)
         self.data_ready.connect(self.receive_data)
         self.bounds_ready.connect(self.receive_bounds)
@@ -74,6 +96,10 @@ class Controller(QObject):
         self.notification_debounce.timeout.connect(self.check_notifications)
         self.watch_notification_files()
         self.check_notifications()
+        self.claude_timer = QTimer(self)
+        self.claude_timer.timeout.connect(self.refresh_claude)
+        if not widget.is_mock:
+            self.claude_timer.start(10000)
         self.refresh()
         self.reposition()
 
@@ -92,7 +118,7 @@ class Controller(QObject):
         self.stopping = True
         self._stopped_callback = callback
         for timer in (self.stack_timer, self.geometry_timer, self.buttons_timer,
-                      self.shell_timer, self.provider_timer, self.notification_timer,
+                      self.claude_timer, self.settle_timer, self.shell_timer, self.provider_timer, self.notification_timer,
                       self.notification_debounce, self.widget.minute_timer):
             timer.stop()
         files = self.notification_files.files()
@@ -102,6 +128,9 @@ class Controller(QObject):
         if directories:
             self.notification_files.removePaths(directories)
         self.events.close()
+        for surface in self.surfaces():
+            self.detach(surface)
+            surface.widget.minute_timer.stop()
         self._stop_timer.start()
         self._finish_stop()
 
@@ -153,17 +182,20 @@ class Controller(QObject):
         else:
             self.notification_error_reported = False
             if is_new and self.config.show_notification_pulse:
-                self.widget.pulse_logo()
+                for surface in self.surfaces():
+                    surface.widget.pulse_logo()
 
     def apply_config(self, config):
         if self.stopping:
             return
         self.config = config
-        self.widget.config = config
-        self.widget.update_accessibility()
-        if not config.show_notification_pulse:
-            self.widget.stop_logo_pulse()
-        self.widget.refresh_countdown()
+        for surface in self.surfaces():
+            widget = surface.widget
+            widget.config = config
+            widget.update_accessibility()
+            if not config.show_notification_pulse:
+                widget.stop_logo_pulse()
+            widget.refresh_countdown()
         self.reposition()
         self.config_changed.emit(config)
 
@@ -188,24 +220,36 @@ class Controller(QObject):
     def refresh_bounds(self):
         if self.stopping:
             return
-        if self.taskbar:
-            self.scan_bounds(self.taskbar)
+        for surface in self.surfaces():
+            if surface.taskbar:
+                self.scan_bounds(surface)
 
     def ensure_stacking(self):
         if self.stopping:
             return
-        if not self.widget.isVisible() or not self.taskbar:
+        for surface in self.surfaces():
+            if surface.widget.isVisible() and surface.taskbar:
+                hwnd = int(surface.widget.winId())
+                if not is_own_window(hwnd) or get_parent(hwnd) != surface.taskbar.hwnd:
+                    self.reposition()
+                    return
+
+    def refresh_claude(self):
+        if self.stopping or self.widget.is_mock:
             return
-        hwnd = int(self.widget.winId())
-        if not is_own_window(hwnd):
-            self.reposition()
-            return
-        if get_parent(hwnd) != self.taskbar.hwnd:
-            self.reposition()
+        state = read_limits()
+        available = bool(state or board_path().is_file() or cache_path().is_file())
+        for surface in self.surfaces():
+            if state != surface.widget.claude or available != surface.widget.claude_available:
+                surface.widget.claude = state
+                surface.widget.claude_available = available
+                surface.widget.update_accessibility()
+                surface.widget.refresh_countdown()
 
     def refresh(self):
         if self.stopping or self.provider_busy:
             return
+        self.refresh_claude()
         self.provider_busy = True
         def work():
             try:
@@ -220,10 +264,12 @@ class Controller(QObject):
         self.provider_busy = False
         if error:
             logging.warning("Provider refresh failed: %s", error)
-            self.widget.error = True
-            self.widget.refresh_countdown()
-        else:
-            self.widget.set_state(state)
+        for surface in self.surfaces():
+            if error:
+                surface.widget.error = True
+                surface.widget.refresh_countdown()
+            else:
+                surface.widget.set_state(state)
 
     def cycle(self):
         if self.stopping:
@@ -232,78 +278,146 @@ class Controller(QObject):
             self.provider.cycle()
             self.refresh()
 
-    def scan_bounds(self, taskbar):
-        if self.stopping or self.bounds_busy:
+    def surfaces(self):
+        return (self.primary, *self.secondary.values())
+
+    def watch_screen(self, screen):
+        screen.geometryChanged.connect(self.display_changed)
+        screen.logicalDotsPerInchChanged.connect(self.display_changed)
+        self.display_changed()
+
+    def display_changed(self, *_):
+        if not self.stopping:
+            self.schedule_geometry()
+            self.settle_timer.start(1200)
+
+    def rescan(self):
+        for surface in self.surfaces():
+            surface.next_scan = 0
+            surface.widget.placement = None
+        self.reposition()
+
+    def scan_bounds(self, surface):
+        if self.stopping or surface.busy:
             return
-        self.bounds_busy = True
-        self.next_bounds = time.monotonic() + 15
+        surface.busy = True
+        surface.next_scan = time.monotonic() + 15
+        bar = surface.taskbar
+
         def work():
             try:
-                result = button_bounds(taskbar.hwnd)
+                result = button_bounds(bar.hwnd)
             except Exception as error:
                 logging.warning("Taskbar discovery failed: %s", type(error).__name__)
                 result = None
-            self.bounds_ready.emit(taskbar, result)
+            self.bounds_ready.emit((surface, bar), result)
         self.start_worker("taskbar-discovery", work)
 
-    def receive_bounds(self, taskbar, bounds):
-        if self.stopping:
+    def receive_bounds(self, request, bounds):
+        surface, bar = request
+        if self.stopping or surface not in self.surfaces():
             return
-        self.bounds_busy = False
-        if taskbar == self.taskbar and bounds:
-            # A transient empty UIA snapshot must not hide an already placed window.
-            occupied = [(l, r) for l, t, r, b in bounds if b > taskbar.top and t < taskbar.bottom]
+        surface.busy = False
+        if bar == surface.taskbar:
+            occupied = [(l, r) for l, t, r, b in bounds or []
+                        if b > bar.top and t < bar.bottom and r > bar.left and l < bar.right]
             if occupied:
-                self.occupied = occupied
+                surface.occupied = occupied
+            elif surface.occupied is None:
+                surface.next_scan = time.monotonic() + 1.2
+                self.buttons_timer.start(1500)
         self.reposition()
+
+    @staticmethod
+    def detach(surface):
+        widget = surface.widget
+        widget.hide()
+        if surface.parent is not None and widget.windowHandle():
+            widget.windowHandle().setParent(None)
+        surface.parent = None
+        widget.placement = None
 
     def reposition(self):
         if self.stopping:
             return
-        taskbar = discover()
-        if taskbar != self.taskbar:
-            self.taskbar, self.occupied = taskbar, None
-            self.taskbar_window = None
-            self.events.taskbar_hwnd = taskbar.hwnd if taskbar else 0
-            self.next_bounds = 0
-        if not taskbar:
-            self.widget.hide()
+        primary = discover()
+        bars = {bar.hwnd: bar for bar in secondary_taskbars()}
+        self.events.taskbar_hwnd = primary.hwnd if primary else 0
+        self.events.secondary_hwnds = set(bars)
+        for hwnd in self.secondary.keys() - bars.keys():
+            old = self.secondary.pop(hwnd)
+            self.detach(old)
+            old.widget.close()
+            old.widget.deleteLater()
+        self.position_surface(self.primary, primary)
+        for hwnd, bar in bars.items():
+            if hwnd not in self.secondary:
+                widget = LimitWidget(self.config, self.widget.is_mock, self.widget.test_mode)
+                widget.launch_requested.connect(self.widget.launch_requested.emit)
+                widget.cycle_requested.connect(self.cycle)
+                widget.settings_requested.connect(self.widget.settings_requested.emit)
+                widget.layout_changed.connect(self.schedule_geometry)
+                widget.claude = self.widget.claude
+                widget.claude_available = self.widget.claude_available
+                if self.widget.state:
+                    widget.set_state(self.widget.state)
+                widget.error = self.widget.error
+                widget.update_accessibility()
+                self.secondary[hwnd] = Surface(widget)
+            self.position_surface(self.secondary[hwnd], bar)
+
+    def position_surface(self, surface, bar):
+        widget = surface.widget
+        if surface.taskbar != bar:
+            if surface.taskbar and (not bar or bar.hwnd != surface.taskbar.hwnd):
+                self.detach(surface)
+            surface.taskbar, surface.occupied = bar, None
+            surface.next_scan = 0
+            widget.placement = None
+        if not bar:
+            widget.hide()
             return
-        if not is_own_window(int(self.widget.winId())):
-            # Recover if Explorer invalidated the native child window.
-            self.widget.destroy()
-            self.widget.create()
-            apply_overlay_style(int(self.widget.winId()))
-            self.widget.placement = None
-        if time.monotonic() >= self.next_bounds:
-            self.scan_bounds(taskbar)
-        if self.occupied is None and self.config.safe_right_x is None:
-            self.widget.hide()  # Never guess whether shell controls are underneath.
+        if not is_own_window(int(widget.winId())):
+            widget.destroy()
+            widget.create()
+            apply_overlay_style(int(widget.winId()))
+            widget.placement = None
+        if time.monotonic() >= surface.next_scan:
+            self.scan_bounds(surface)
+        safe = self.config.safe_right_x if surface is self.primary else None
+        if surface.occupied is None and safe is None:
+            widget.hide()
             return
-        taskbar_height = taskbar.bottom - taskbar.top
-        desired_width = min(self.config.width, 240 if self.config.compact_view else 600)
-        slot = free_slot(taskbar, self.occupied or [], self.config.offset_x, desired_width,
-                         self.config.safe_right_x, self.widget.minimum_width(taskbar_height))
+        height = bar.bottom - bar.top
+        minimum = widget.minimum_width(round(height / bar.scale))
+        desired = min(self.config.width, 240 if self.config.compact_view else 600)
+        slot = free_slot(bar, surface.occupied or [], self.config.offset_x, max(minimum, desired),
+                         safe, minimum)
         if not slot:
-            self.widget.hide()
+            widget.hide()
             return
         x, width = slot
-        height = taskbar.bottom - taskbar.top
-        y = taskbar.top
-        placement = (x, y, width, height, taskbar.scale, taskbar.monitor)
-        changed = self.widget.placement != placement
-        self.widget.placement = placement
-        hwnd = int(self.widget.winId())
-        attached = get_parent(hwnd) == taskbar.hwnd
-        if not attached:
-            self.taskbar_window = QWindow.fromWinId(taskbar.hwnd)
-            self.widget.windowHandle().setParent(self.taskbar_window)
-        if changed or not self.widget.isVisible() or not attached:
-            place_on_taskbar(hwnd, taskbar, x, y, width, height)
-        if not self.widget.isVisible():
-            # Qt may restore its pre-show size on first exposure. Reapply the
-            # measured physical rectangle in the same event turn, before painting.
-            self.widget.show()
-            place_on_taskbar(hwnd, taskbar, x, y, width, height)
-        # Keep the translucent backing surface fresh after shell changes.
-        QTimer.singleShot(0, self.widget.repaint)
+        rect = (x, bar.top, width, height)
+        hwnd = int(widget.winId())
+        attached = get_parent(hwnd) == bar.hwnd
+        try:
+            if not attached:
+                parent = QWindow.fromWinId(bar.hwnd)
+                if parent is None:
+                    widget.hide()
+                    return
+                widget.windowHandle().setParent(parent)
+                surface.parent = parent
+                hwnd = int(widget.winId())
+            if (not attached or widget.placement != rect or not widget.isVisible()
+                    or not placement_matches(hwnd, *rect)):
+                place_on_taskbar(hwnd, bar, *rect)
+            if not widget.isVisible():
+                widget.show()
+                place_on_taskbar(int(widget.winId()), bar, *rect)
+            widget.placement = rect
+            widget.update()
+        except OSError:
+            widget.hide()
+            widget.placement = None
+            self.settle_timer.start(1200)

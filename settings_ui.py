@@ -1,9 +1,10 @@
 """Localized settings window opened from the notification area."""
+import logging
 from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QCursor, QGuiApplication
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFrame,
                                QGridLayout, QLabel, QMessageBox, QVBoxLayout,
                                QRadioButton, QWidget)
@@ -177,7 +178,7 @@ class SettingsWindow(QDialog):
             label.setFixedWidth(150)
 
         self.sync(controls.controller.config)
-        self.startup.setChecked(is_enabled())
+        self.sync_startup()
         self.language.group.idClicked.connect(
             lambda _: controls.change_setting("language", self.language.currentData()))
         self.five.toggled.connect(lambda value: controls.change_setting("show_five_hour", value))
@@ -202,6 +203,17 @@ class SettingsWindow(QDialog):
         line.setObjectName("separator")
         line.setFixedHeight(1)
         layout.addWidget(line, row, 0, 1, 2)
+
+    def sync_startup(self):
+        previous = self.startup.blockSignals(True)
+        try:
+            self.startup.setChecked(is_enabled())
+            self.startup.setEnabled(True)
+        except OSError:
+            logging.warning("Startup setting unavailable", exc_info=True)
+            self.startup.setEnabled(False)
+        finally:
+            self.startup.blockSignals(previous)
 
     def sync(self, config):
         self.setStyleSheet(SETTINGS_THEME.replace("14px", f"{round(14 * config.font_scale / 100)}px"))
@@ -247,12 +259,23 @@ class SettingsControls:
         self.settings = SettingsWindow(self, icon)
 
     def show_settings(self):
-        self.settings.startup.blockSignals(True)
-        self.settings.startup.setChecked(is_enabled())
-        self.settings.startup.blockSignals(False)
-        self.settings.showNormal()
-        self.settings.raise_()
-        self.settings.activateWindow()
+        logging.info("Opening settings")
+        dialog = self.settings
+        dialog.sync_startup()
+        screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+        if screen:
+            dialog.setScreen(screen)
+        dialog.showNormal()
+        if screen:
+            area = screen.availableGeometry()
+            frame = dialog.frameGeometry()
+            frame.moveCenter(area.center())
+            dialog.move(max(area.left(), frame.left()), max(area.top(), frame.top()))
+        dialog.raise_()
+        dialog.activateWindow()
+        if dialog.windowHandle():
+            dialog.windowHandle().requestActivate()
+        logging.info("Settings show completed")
 
     def change_setting(self, name, value):
         self.change_settings(**{name: value})

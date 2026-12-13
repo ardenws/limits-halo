@@ -51,8 +51,24 @@ class Taskbar:
     monitor: tuple[int, int, int, int]
 
 
-def discover() -> Taskbar | None:
-    hwnd = find_window("Shell_TrayWnd", None)
+find_next = bind("FindWindowExW", W.HWND, W.HWND, W.HWND, W.LPCWSTR, W.LPCWSTR)
+
+
+def discover():
+    return read_taskbar(find_window("Shell_TrayWnd", None))
+
+
+def secondary_taskbars():
+    hwnd = 0
+    seen = set()
+    while (hwnd := find_next(None, hwnd, "Shell_SecondaryTrayWnd", None)) and hwnd not in seen:
+        seen.add(hwnd)
+        bar = read_taskbar(hwnd)
+        if bar:
+            yield bar
+
+
+def read_taskbar(hwnd) -> Taskbar | None:
     rect = W.RECT()
     if not hwnd or not is_visible(hwnd) or not get_rect(hwnd, C.byref(rect)):
         return None
@@ -66,6 +82,12 @@ def discover() -> Taskbar | None:
         return None
     return Taskbar(int(hwnd), rect.left, rect.top, rect.right, rect.bottom,
                    (get_dpi(hwnd) or 96) / 96, (mon.left, mon.top, mon.right, mon.bottom))
+
+
+def placement_matches(hwnd, x, y, width, height):
+    rect = W.RECT()
+    return bool(get_rect(hwnd, C.byref(rect)) and
+                (rect.left, rect.top, rect.right, rect.bottom) == (x, y, x + width, y + height))
 
 
 def apply_overlay_style(hwnd: int):

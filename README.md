@@ -45,11 +45,23 @@ python -m venv .venv
 
 On first run, `config.example.json` is copied to the local, ignored `config.json` if it does not exist. Run `main.py --quit` to close the widget. For development, `--mock` and `--test` show visibly marked example data; `--test` also lets you cycle sample percentages with a right-click.
 
+## Settings
+
+Right-click the tray icon and choose Settings, or open LimitsHalo Settings from Start. The separate window sends changes to the running widgets immediately.
+
+## Claude Code
+
+LimitsHalo also reads `~/.claude/session-board/limits.json` if available. Expired data is labeled “No current data”. The following optional bridge can be used when the file is missing or no longer updated.
+
+Run `python providers/claude.py --enable` with Python 3.10+ from this checkout. Existing custom status lines are preserved. Restart Claude Code. When its [status line](https://code.claude.com/docs/en/statusline) reports limits after a response, a second row appears within ten seconds. Run `python providers/claude.py --disable` before moving this checkout.
+
+Only used percentages and reset timestamps are stored in `%LOCALAPPDATA%\LimitsHalo\claude-limits.json`. Claude values reflect the last report. Hover for its timestamp. Expired windows disappear. Both rows share the selected time windows.
+
 ## Known limitations
 
-- Currently targets the primary horizontal Windows taskbar.
+- Each display needs a visible horizontal Windows taskbar with free space on the left.
 - Windows 10 and multi-monitor behavior have not been fully verified.
-- LimitsHalo only displays limits provided by Codex; it does not estimate missing usage data.
+- LimitsHalo only displays limits provided by Codex and Claude Code; it does not estimate missing usage data.
 - Notification animation depends on Windows' local notification data.
 
 ## License

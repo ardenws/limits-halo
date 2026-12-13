@@ -359,11 +359,14 @@ class LimitWidget(Overlay):
     cycle_requested = Signal()
     layout_changed = Signal()
     launch_requested = Signal()
+    settings_requested = Signal()
 
     def __init__(self, config, is_mock=True, test_mode=False):
         super().__init__()
         self.config, self.is_mock, self.test_mode = config, is_mock, test_mode
         self.state = None
+        self.claude = None
+        self.claude_available = False
         self.error = False
         self.values = (0., 0.)
         self.hover = 0.
@@ -394,6 +397,8 @@ class LimitWidget(Overlay):
         self.minute_timer.start()
 
     def refresh_countdown(self):
+        if self.claude or self.claude_available:
+            self.update_accessibility()
         self.layout_changed.emit()
         if self.isVisible():
             self.update()
@@ -441,8 +446,65 @@ class LimitWidget(Overlay):
             self.progress_animation.start()
         self.refresh_countdown()
 
+    def empty_provider_text(self, name):
+        if name == "Claude" and not self.claude:
+            return "Güncel veri yok" if self.config.language == "tr" else "No current data"
+        return "—"
+
+    def provider_rows(self):
+        cfg = self.config
+        for name, state in (("Codex", self.state), ("Claude", self.claude)):
+            items = []
+            if state:
+                for i, enabled in enumerate((cfg.show_five_hour, cfg.show_weekly)):
+                    value = (state.five_hour_percent, state.weekly_percent)[i]
+                    reset = (state.five_hour_reset_at, state.weekly_reset_at)[i]
+                    if enabled and value is not None:
+                        label = tr(("five_short", "week_short")[i], cfg.language)
+                        caption = reset_caption(reset, local_now(), ("five_hour", "weekly")[i],
+                                                cfg.reset_display, cfg.clock_format, True, cfg.language)
+                        items.append((f"{label} {value:.0f}%", short_caption(caption)))
+            yield name, items
+
+    def paint_providers(self, painter, palette):
+        cfg = self.config
+        height = self.height() / 2
+        width = self.width() - 55
+        for row, (name, items) in enumerate(self.provider_rows()):
+            y = row * height
+            size = min(13, max(10, int(height - 3)))
+            for scale in (cfg.font_scale, 100, 85, 75):
+                if scale > cfg.font_scale:
+                    continue
+                metrics = QFontMetricsF(font(size, True, scale))
+                label = max(metrics.horizontalAdvance(s) for s in ("Codex", "Claude")) + 9
+                values = "    ".join(v for v, _ in items) or self.empty_provider_text(name)
+                if label + metrics.horizontalAdvance(values) <= width:
+                    break
+            if cfg.show_countdown and not cfg.compact_view:
+                full = "    ".join(f"{v}  ·  {t}" for v, t in items)
+                if full and label + metrics.horizontalAdvance(full) <= width:
+                    values = full
+            text(painter, (47, y, label, height), name, palette["muted"], size, True, font_scale=scale)
+            text(painter, (47 + label, y, width - label, height), values,
+                 palette["text"], size, True, font_scale=scale)
+        painter.setPen(QPen(palette["divider"], 1))
+        painter.drawLine(47, round(height), self.width() - 10, round(height))
+
     def update_accessibility(self):
+        if self.claude or self.claude_available:
+            lines = [name + "  " + ("   ".join(v + "  " + t for v, t in items) or "—")
+                     for name, items in self.provider_rows()]
+            if self.claude:
+                lines.append("Claude  " + self.claude.last_updated.astimezone().strftime("%d.%m %H:%M"))
+            else:
+                lines.append(self.empty_provider_text("Claude"))
+            self.setToolTip("\n".join(lines))
+            self.setAccessibleDescription(". ".join(lines))
+            return
+        self.setToolTip("")
         if not self.state:
+            self.setAccessibleDescription("")
             return
         language = self.config.language
         parts = []
@@ -471,6 +533,13 @@ class LimitWidget(Overlay):
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
         p.fillRect(QRectF(fade_start, 0, w - fade_start, h), edge)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        if self.claude or self.claude_available:
+            codex_glyph(p, 12, (h - 23) / 2, self.logo_glow, self.config.notification_color,
+                        self.config.taskbar_theme)
+            self.paint_providers(p, palette)
+            if self.error:
+                p.fillRect(QRectF(w - 6, 4, 3, 3), palette["status"])
+            return
         blocks, divider, fits, stacked = responsive_layout(
             w, h, self.state, self.config.show_countdown, reset_display=self.config.reset_display,
             clock_format=self.config.clock_format, compact_view=self.config.compact_view,
@@ -528,7 +597,7 @@ class LimitWidget(Overlay):
             p.drawEllipse(QRectF(w - 6, 4, 3, 3))
 
     def minimum_width(self, height=48):
-        if self.config.compact_view:
+        if self.claude or self.claude_available or self.config.compact_view:
             return 240  # Compact content intentionally clips at the right edge.
         # Fonts stay legible; never draw overlapping labels in an impossible slot.
         for width in range(240, 1001, 4):
@@ -560,8 +629,14 @@ class LimitWidget(Overlay):
             self.stop_logo_pulse()
             self.launch_requested.emit()
             return
-        if event.button() == Qt.MouseButton.RightButton and self.test_mode:
-            self.cycle_requested.emit()
+        if event.button() == Qt.MouseButton.RightButton:
+            if self.test_mode:
+                self.cycle_requested.emit()
+            else:
+                self.settings_requested.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def showEvent(self, event):
         super().showEvent(event)

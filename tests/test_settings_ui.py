@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
@@ -27,6 +28,40 @@ class FakeController:
 
 
 class SettingsUiTests(unittest.TestCase):
+    def test_reopen_settings_with_unavailable_startup_key(self):
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("settings_ui.is_enabled", side_effect=PermissionError()), self.assertLogs(level="WARNING"):
+                controls = SettingsControls(FakeController(), Path(directory) / "config.json")
+                dialog = controls.settings
+                dialog.move(-30000, -30000)
+                controls.show_settings()
+                self.assertTrue(dialog.isVisible())
+                self.assertFalse(dialog.startup.isEnabled())
+                self.assertTrue(dialog.screen().availableGeometry().intersects(dialog.frameGeometry()))
+                dialog.close()
+            with patch("settings_ui.is_enabled", return_value=True):
+                controls.show_settings()
+                self.assertTrue(dialog.isVisible())
+                self.assertTrue(dialog.startup.isEnabled())
+                self.assertTrue(dialog.startup.isChecked())
+                dialog.close()
+
+    def test_widget_settings_signal(self):
+        from widget import LimitWidget
+        from PySide6.QtCore import Qt
+        from unittest.mock import Mock
+        app = QApplication.instance() or QApplication([])
+        for test_mode in (True, False):
+            widget = LimitWidget(Config(), is_mock=False, test_mode=test_mode)
+            opened = []
+            widget.settings_requested.connect(lambda: opened.append(True))
+            event = Mock()
+            event.button.return_value = Qt.MouseButton.RightButton
+            widget.mouseReleaseEvent(event)
+            self.assertEqual(opened, [] if test_mode else [True])
+            widget.close()
+
     def test_normal_widget_never_stacks_and_hides_bars_when_narrow(self):
         QApplication.instance() or QApplication([])
         state = MockLimitProvider().get_state()

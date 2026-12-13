@@ -69,11 +69,11 @@ assert get_foreground() == before
 real_taskbar = discover()
 assert real_taskbar is not None
 taskbar = Taskbar(real_taskbar.hwnd, 0, 1032, 1920, 1080, 1, (0, 0, 1920, 1080))
-with patch.object(Controller, 'refresh'), patch.object(Controller, 'scan_bounds'), patch('controller.discover', return_value=taskbar):
+with patch.object(Controller, 'refresh'), patch.object(Controller, 'scan_bounds'), patch('controller.secondary_taskbars', return_value=()), patch('controller.discover', return_value=taskbar):
     controller = Controller(widget, provider, Config())
     controller.shell_timer.stop()
     controller.provider_timer.stop()
-    controller.receive_bounds(taskbar, [(665, 1032, 1256, 1080)])
+    controller.receive_bounds((controller.primary, taskbar), [(665, 1032, 1256, 1080)])
     assert widget.isVisible() and widget.placement[:4] == (0, 1032, 600, 48)
     actual = W.RECT()
     get_rect(int(widget.winId()), C.byref(actual))
@@ -86,9 +86,9 @@ with patch.object(Controller, 'refresh'), patch.object(Controller, 'scan_bounds'
     controller.ensure_stacking()
     assert get_parent(int(widget.winId())) == taskbar.hwnd
     # Empty or failed transient accessibility responses must not flash the window.
-    controller.receive_bounds(taskbar, [])
+    controller.receive_bounds((controller.primary, taskbar), [])
     assert widget.isVisible()
-    controller.receive_bounds(taskbar, None)
+    controller.receive_bounds((controller.primary, taskbar), None)
     assert widget.isVisible()
     # Reposition without a geometry change must not reassert topmost periodically.
     with patch('controller.place_on_taskbar') as native_place:
@@ -100,9 +100,9 @@ with patch.object(Controller, 'refresh'), patch.object(Controller, 'scan_bounds'
         assert not widget.isVisible()
     controller.reposition()
     assert not widget.isVisible()
-    controller.receive_bounds(taskbar, [(520, 1032, 1256, 1080)])
+    controller.receive_bounds((controller.primary, taskbar), [(520, 1032, 1256, 1080)])
     assert widget.isVisible() and widget.placement[2] == 512
-    controller.receive_bounds(taskbar, [(210, 1032, 1256, 1080)])
+    controller.receive_bounds((controller.primary, taskbar), [(210, 1032, 1256, 1080)])
     assert not widget.isVisible()
     controller.events.close()
 widget.close()

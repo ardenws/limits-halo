@@ -28,6 +28,35 @@ class FakeSettings:
 
 
 class TrayTests(unittest.TestCase):
+    def test_tray_action_reopens_real_dialog(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from settings_ui import SettingsControls
+
+        app = QApplication.instance() or QApplication([])
+        controller = FakeController()
+        controller.config = Config(language="tr")
+        with TemporaryDirectory() as root, patch("settings_ui.is_enabled", return_value=False):
+            controls = SettingsControls(controller, Path(root) / "config.json")
+            tray = TrayControls(app, controller, controls, lambda: None)
+            try:
+                dialog = controls.settings
+                for _ in range(2):
+                    tray.menu.show()
+                    app.processEvents()
+                    action = next(a for a in tray.menu.actions() if a.text() == "Ayarlar")
+                    action.trigger()
+                    self.assertFalse(tray.menu.isVisible())
+                    app.processEvents()
+                    self.assertTrue(dialog.isVisible())
+                    self.assertFalse(dialog.isMinimized())
+                    dialog.close()
+            finally:
+                tray.tray.hide()
+                tray.menu.close()
+                controls.settings.close()
+
     def test_menu_actions_and_translation(self):
         app = QApplication.instance() or QApplication([])
         controller, settings = FakeController(), FakeSettings()
@@ -39,6 +68,7 @@ class TrayTests(unittest.TestCase):
             self.assertEqual([action.text() for action in tray.menu.actions()],
                              ["Settings", "Refresh now", "Website - arden.ws", "", "Quit"])
             tray.settings_action.trigger()
+            app.processEvents()
             tray.refresh_action.trigger()
             self.assertTrue(settings.opened)
             self.assertTrue(controller.refreshed)

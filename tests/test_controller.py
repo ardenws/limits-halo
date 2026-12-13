@@ -59,7 +59,7 @@ class ControllerLifecycleTests(unittest.TestCase):
             watcher = type("Watcher", (), {"path": Path(temp) / "missing.db", "check": lambda self: False})()
             with patch("controller.ShellEvents", FakeEvents), \
                  patch("controller.CodexNotificationWatcher", return_value=watcher), \
-                 patch("controller.discover", return_value=None):
+                 patch("controller.discover", return_value=None), patch("controller.secondary_taskbars", return_value=()):
                 controller = Controller(widget, provider, Config())
                 try:
                     self.assertTrue(provider.started.wait(2))

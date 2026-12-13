@@ -1,5 +1,5 @@
 #define AppName "LimitsHalo"
-#define AppVersion "0.1.0-beta"
+#define AppVersion "0.2.2-beta"
 #define AppExe "LimitsHalo.exe"
 
 [Setup]
@@ -15,7 +15,7 @@ DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 PrivilegesRequired=lowest
 OutputDir=..\artifacts\release
-OutputBaseFilename=LimitsHalo-0.1.0-beta-Setup
+OutputBaseFilename=LimitsHalo-0.2.2-beta-Setup
 SetupIconFile=..\assets\limitshalo-brand.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2
@@ -31,6 +31,7 @@ BeveledLabel=Arden Works Project
 Source: "..\dist\LimitsHalo\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
+Name: "{group}\LimitsHalo Settings"; Filename: "{app}\{#AppExe}"; Parameters: "--settings"
 Name: "{group}\LimitsHalo"; Filename: "{app}\{#AppExe}"
 Name: "{group}\Uninstall LimitsHalo"; Filename: "{uninstallexe}"
 
