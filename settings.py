@@ -32,6 +32,7 @@ class Config:
     language: str = "tr"
     show_five_hour: bool = True
     show_weekly: bool = True
+    limit_display: str = "remaining"
     width: int = 600
     safe_right_x: int | None = None
     mock_five_hour_percent: float = 72
@@ -66,6 +67,8 @@ class Config:
             raise ValueError("clock_format must be 12 or 24")
         if type(cfg.font_scale) is not int or cfg.font_scale not in (85, 100, 115):
             raise ValueError("font_scale must be 85, 100 or 115")
+        if cfg.limit_display not in ("remaining", "used"):
+            raise ValueError("limit_display must be remaining or used")
         if cfg.reset_display not in ("in", "at"):
             raise ValueError("reset_display must be in or at")
         if cfg.taskbar_theme not in ("dark", "light"):

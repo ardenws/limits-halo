@@ -103,8 +103,8 @@ class ClaudeTests(unittest.TestCase):
         try:
             widget.claude = MockLimitProvider(80, 90).get_state()
             widget.set_state(MockLimitProvider(10, 20).get_state())
-            self.assertIn("90%", widget.toolTip())
-            self.assertIn("10%", widget.accessibleDescription())
+            self.assertIn("HAFTA %90 kalan", widget.toolTip())
+            self.assertIn("%10 kalan", widget.accessibleDescription())
             image = QImage(240, 48, QImage.Format.Format_ARGB32)
             widget.resize(240, 48)
             with QPainter(image) as painter:
@@ -127,15 +127,29 @@ class DisplayTests(unittest.TestCase):
             bar = Taskbar(22, -1920, 1080-height, 0, 1080, scale, (-1920, 0, 0, 1080))
             widget = MagicMock()
             widget.minimum_width.return_value = 240
+            widget.preferred_width.return_value = 600
             surface = Surface(widget, bar, occupied=[(-500, 0)], next_scan=float("inf"))
             with patch("controller.is_own_window", return_value=True), patch(
                     "controller.get_parent", return_value=22), patch("controller.place_on_taskbar") as place:
                 Controller.position_surface(ctrl, surface, bar)
                 widget.minimum_width.assert_called_once_with(48)
+                widget.preferred_width.assert_called_once_with(48)
                 self.assertEqual(place.call_args.args[2:], (-1920, 1080-height, min(int(600*scale), 960-round(12*scale)), height))
                 with patch("controller.placement_matches", return_value=False):
                     Controller.position_surface(ctrl, surface, bar)
                     self.assertEqual(place.call_count, 2)
+
+    def test_dual_widget_requests_only_its_content_width(self):
+        ctrl = MagicMock(config=Config())
+        bar = Taskbar(22, 0, 1032, 1920, 1080, 1, (0, 0, 1920, 1080))
+        widget = MagicMock()
+        widget.minimum_width.return_value = 240
+        widget.preferred_width.return_value = 320
+        surface = Surface(widget, bar, occupied=[(900, 1100)], next_scan=float("inf"))
+        with patch("controller.is_own_window", return_value=True), patch(
+                "controller.get_parent", return_value=22), patch("controller.place_on_taskbar") as place:
+            Controller.position_surface(ctrl, surface, bar)
+            self.assertEqual(place.call_args.args[4], 320)
 
     def test_secondary_disconnect_reconnect(self):
         ctrl = MagicMock(stopping=False, secondary={})

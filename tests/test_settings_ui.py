@@ -8,7 +8,7 @@ from PySide6.QtCore import QPoint
 
 from settings import Config
 from settings_ui import SettingsControls
-from widget import font, responsive_layout
+from widget import compact_layout, font, grid_layout
 from providers.mock import MockLimitProvider
 from i18n import tr
 
@@ -62,30 +62,28 @@ class SettingsUiTests(unittest.TestCase):
             self.assertEqual(opened, [] if test_mode else [True])
             widget.close()
 
-    def test_normal_widget_never_stacks_and_hides_bars_when_narrow(self):
+    def test_normal_widget_stays_on_one_row_and_hides_bars_when_narrow(self):
         QApplication.instance() or QApplication([])
         state = MockLimitProvider().get_state()
         for language in ("tr", "en"):
             for font_scale in (85, 100, 115):
                 for reset_display in ("in", "at"):
                     for width in (240, 320, 400, 440, 500):
-                        blocks, _, fits, stacked = responsive_layout(
-                            width, 48, state, reset_display=reset_display,
-                            clock_format=12, language=language, font_scale=font_scale)
-                        self.assertFalse(stacked)
-                        self.assertEqual([block["row"] for block in blocks], [(0, 48), (0, 48)])
-                        if fits:
-                            self.assertTrue(all(block["countdown"][0] + block["countdown"][1]
-                                                <= width for block in blocks))
-        for reset_display, narrow_width in (("in", 440), ("at", 400)):
-            narrow, _, fits, _ = responsive_layout(narrow_width, 48, state,
-                reset_display=reset_display, clock_format=12, language="tr")
-            self.assertTrue(fits)
-            self.assertTrue(all("bar" not in block for block in narrow))
-            wide, _, fits, _ = responsive_layout(500, 48, state,
-                reset_display=reset_display, clock_format=12, language="tr")
-            self.assertTrue(fits)
-            self.assertTrue(all("bar" in block for block in wide))
+                        layout = grid_layout(width, (state,), "strip", reset_display=reset_display,
+                                             clock_format=12, language=language, font_scale=font_scale)
+                        self.assertEqual(len(layout["columns"]), 2)
+                        if layout["fits"]:
+                            ends = [cell.get("caption", cell.get("bar", cell["percent"])) for cell in layout["columns"]]
+                            self.assertTrue(all(x + w <= width for x, w in ends))
+        for reset_display in ("in", "at"):
+            narrow = grid_layout(400, (state,), "strip", reset_display=reset_display, clock_format=12,
+                                 language="tr")
+            self.assertTrue(narrow["fits"])
+            self.assertTrue(all("bar" not in cell and "caption" in cell for cell in narrow["columns"]))
+            wide = grid_layout(560, (state,), "strip", reset_display=reset_display, clock_format=12,
+                               language="tr")
+            self.assertTrue(wide["fits"])
+            self.assertTrue(all("bar" in cell and "caption" in cell for cell in wide["columns"]))
 
     def test_choice_columns_align_in_both_languages(self):
         app = QApplication.instance() or QApplication([])
@@ -126,6 +124,35 @@ class SettingsUiTests(unittest.TestCase):
             finally:
                 settings.close()
 
+    def test_limit_display_choice_saves_and_validates(self):
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            controller = FakeController()
+            controls = SettingsControls(controller, path)
+            settings = controls.settings
+            try:
+                self.assertEqual(Config().limit_display, "remaining")
+                self.assertTrue(settings.limit_display.buttons[0].isChecked())
+                self.assertEqual([button.text() for button in settings.limit_display.buttons],
+                                 ["Kalan limit", "Harcanan limit"])
+                self.assertEqual(settings.limit_display_label.text(), "Gösterilen değer")
+                settings.limit_display.buttons[1].click()
+                self.assertEqual(controller.config.limit_display, "used")
+                self.assertEqual(Config.load(path).limit_display, "used")
+                settings.language.buttons[1].click()
+                self.assertEqual([button.text() for button in settings.limit_display.buttons],
+                                 ["Remaining", "Used so far"])
+                self.assertTrue(settings.limit_display.buttons[1].isChecked())
+                x = {button.mapTo(settings, QPoint()).x() for button in
+                     (settings.limit_display.buttons[0], settings.five, settings.view.buttons[0])}
+                self.assertEqual(len(x), 1)
+                path.write_text('{"limit_display": "spent"}', encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    Config.load(path)
+            finally:
+                settings.close()
+
     def test_display_choices_save_and_apply(self):
         app = QApplication.instance() or QApplication([])
         with tempfile.TemporaryDirectory() as directory:
@@ -138,7 +165,13 @@ class SettingsUiTests(unittest.TestCase):
                 self.assertIn("qradioButton::indicator:checked".lower(), controls.settings.styleSheet().lower())
                 self.assertIn("bahnschrift", controls.settings.styleSheet().lower())
                 self.assertEqual(controls.settings.color.buttons[3].property("choiceColor"), "violet")
-                self.assertIn("background: #a782ff", controls.settings.styleSheet().lower())
+                sheet = controls.settings.styleSheet().lower()
+                self.assertIn('[choicecolor="violet"]::indicator:checked', sheet)
+                self.assertIn("#a782ff", sheet)
+                # Single choice is a round radio; multiple choice keeps a square box.
+                self.assertIn("border-radius: 8px", sheet.split("qradiobutton::indicator {")[1].split("}")[0])
+                self.assertIn("border-radius: 4px", sheet.split("qcheckbox::indicator {")[1].split("}")[0])
+                self.assertIn("(Codex)", controls.settings.color_label.text())
                 self.assertEqual(tr("five_short", "tr"), "5SA")
                 self.assertEqual(tr("synced", "tr"), "Veriler güncel")
                 self.assertEqual(tr("quit", "tr"), "Çıkış Yap")
@@ -176,40 +209,27 @@ class SettingsUiTests(unittest.TestCase):
                 self.assertEqual((loaded.show_five_hour, loaded.show_weekly, loaded.language),
                                  (True, False, "en"))
                 state = MockLimitProvider().get_state()
-                blocks, _, fits, stacked = responsive_layout(340, 48, state, True,
-                    reset_display="at", clock_format=12, compact_view=True, font_scale=115)
-                self.assertTrue(fits)
-                self.assertTrue(stacked)
-                self.assertEqual(len(blocks), 2)
+                blocks, right = compact_layout(240, 48, state, True, reset_display="at", clock_format=12,
+                                               font_scale=115)
+                self.assertLessEqual(right, 360)
+                self.assertEqual([block["row"] for block in blocks], [(0, 24), (24, 24)])
                 self.assertTrue(all("bar" not in block for block in blocks))
-                blocks, _, fits, stacked = responsive_layout(500, 48, state, True,
-                    reset_display="at", clock_format=12, compact_view=False, language="en",
-                    font_scale=115)
-                self.assertTrue(fits)
-                self.assertFalse(stacked)
-                self.assertTrue(all("bar" in block for block in blocks))
-                self.assertEqual([block["row"] for block in blocks], [(0, 48), (0, 48)])
-                self.assertNotIn("/", blocks[0]["caption"])
-                self.assertIn("/", blocks[1]["caption"])
-                blocks, _, fits, _ = responsive_layout(500, 48, state, True,
-                    reset_display="in", compact_view=False, language="tr")
-                self.assertTrue(fits)
-                self.assertTrue(all("bar" in block for block in blocks))
-                blocks, _, fits, _ = responsive_layout(340, 48, state, True,
-                    reset_display="in", compact_view=True, language="tr")
-                self.assertTrue(fits)
+                layout = grid_layout(600, (state,), "strip", reset_display="at", clock_format=12,
+                                     language="en", font_scale=115)
+                self.assertTrue(layout["fits"])
+                self.assertTrue(all("bar" in cell for cell in layout["columns"]))
+                self.assertNotIn("/", layout["captions"][0, 0])
+                self.assertIn("/", layout["captions"][0, 1])
+                layout = grid_layout(560, (state,), "strip", language="tr")
+                self.assertTrue(layout["fits"])
+                self.assertTrue(all("bar" in cell for cell in layout["columns"]))
+                blocks, _ = compact_layout(240, 48, state, True, reset_display="in", language="tr")
                 self.assertTrue(all(block["caption"].startswith("Reset: ") for block in blocks))
                 self.assertEqual(len(blocks), 2)
-                blocks, _, fits, _ = responsive_layout(500, 48, state, True,
-                    reset_display="at", clock_format=12, compact_view=False, language="tr",
-                    font_scale=115)
-                self.assertTrue(fits)
-                self.assertTrue(all("bar" in block for block in blocks))
-                self.assertEqual([block["row"] for block in blocks], [(0, 48), (0, 48)])
-                blocks, _, fits, _ = responsive_layout(340, 48, state, True,
-                    reset_display="at", clock_format=12, show_weekly=False)
-                self.assertTrue(fits)
-                self.assertEqual([block["index"] for block in blocks], [0])
+                layout = grid_layout(340, (state,), "strip", reset_display="at", clock_format=12,
+                                     show_weekly=False)
+                self.assertTrue(layout["fits"])
+                self.assertEqual([cell["index"] for cell in layout["columns"]], [0])
             finally:
                 controls.settings.close()
 

@@ -81,16 +81,15 @@ class CodexTests(unittest.TestCase):
 
     def test_missing_five_hour_hides_its_layout_block(self):
         from PySide6.QtWidgets import QApplication
-        from widget import responsive_layout
+        from widget import grid_layout
         app = QApplication.instance() or QApplication([])
         now = datetime.now(timezone.utc)
         state = LimitState(None, None, 12, now + timedelta(days=3), now)
-        for width, height in ((500, 48), (240, 48), (240, 32)):
-            blocks, divider, fits, stacked = responsive_layout(width, height, state)
-            self.assertTrue(fits)
-            self.assertEqual(len(blocks), 1)
-            self.assertEqual(blocks[0]["index"], 1)
-            self.assertIsNone(divider)
+        for width, left in ((500, 46), (240, 46), (240, 6)):
+            layout = grid_layout(width, (state,), "strip", left=left)
+            self.assertTrue(layout["fits"])
+            self.assertEqual([cell["index"] for cell in layout["columns"]], [1])
+            self.assertEqual(layout["ticks"], [])
 
 
 if __name__ == "__main__":

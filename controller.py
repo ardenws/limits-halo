@@ -417,8 +417,9 @@ class Controller(QObject):
             widget.hide()
             return
         height = bar.bottom - bar.top
-        minimum = widget.minimum_width(round(height / bar.scale))
-        desired = min(self.config.width, 240 if self.config.compact_view else 600)
+        logical_height = round(height / bar.scale)
+        minimum = widget.minimum_width(logical_height)
+        desired = min(self.config.width, widget.preferred_width(logical_height))
         slot = free_slot(bar, surface.occupied or [], self.config.offset_x, max(minimum, desired),
                          safe, minimum)
         if not slot:

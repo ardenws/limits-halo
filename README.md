@@ -22,9 +22,13 @@ Download the latest Windows installer from [GitHub Releases](https://github.com/
 
 ## How to use
 
-- Your remaining 5-hour and weekly limits are shown directly on the Windows taskbar.
-- Click the Codex icon to open, focus, or minimize Codex. When the Claude row is shown, its Claude icon does the same for Claude Desktop.
-- A new Codex notification makes the logo pulse three times, then keeps a quiet halo until you look at Codex or dismiss the notification. Settings → Notification color → **No notifications** turns it off. LimitsHalo plays no sound.
+- Your 5-hour and weekly limits are shown directly on the Windows taskbar: the limit name, its percentage, a bar, and when it resets. Limits your account does not report (for example a 5-hour window) are left out.
+- When Claude limit data is available (see [Claude Code](#claude-code)), a second row appears under the Codex row with the Claude emblem. Equal limits line up in the same column; a faint “—” marks a limit one app reports and the other does not.
+- Click the Codex emblem to open, focus, or minimize Codex. The Claude emblem on the second row does the same for Claude Desktop.
+- **↻** marks the reset value: time left, or the day and time, depending on Settings → **Reset**. Hover over the widget for the full text, for example `WEEK 89% left · resets 6d 0h`, and the time of the last Claude update.
+- Settings → **Show limit as** switches between **Remaining** and **Used so far**. In “used” mode each percentage carries a small “used” tag and the bar fills up instead of draining; its colour still warns when little is left.
+- The widget takes only as much taskbar space as its content needs, up to `width` in `config.json`. When space is short it drops the ↻ icon first, then the bars, then the reset values, and only then shrinks the text.
+- A new Codex notification makes the logo pulse three times, then keeps a quiet halo until you look at Codex or dismiss the notification. Settings → Alert color (Codex) → **No notifications** turns it off. LimitsHalo plays no sound.
 - Open the tray menu to access **Settings**, refresh usage, manage startup behavior, or quit LimitsHalo.
 - Settings are stored locally on your computer.
 - In Settings, set **Taskbar** to **Light** for dark text, lines, and bars on a light taskbar, or **Dark** for the original appearance. This is a manual choice and is saved immediately. This setting is available in the current source code; the published `v0.1.0-beta` installer does not include it yet.

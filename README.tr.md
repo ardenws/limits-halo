@@ -22,9 +22,13 @@ En güncel Windows kurulum dosyasını [GitHub Releases](https://github.com/arde
 
 ## Kullanım
 
-- Kalan 5 saatlik ve haftalık limitlerin doğrudan Windows görev çubuğunda görünür.
-- Codex simgesine tıklayarak Codex'i açabilir, öne getirebilir veya simge durumuna küçültebilirsin. Claude satırı görünüyorsa Claude simgesi aynı şeyi Claude Desktop için yapar.
-- Yeni Codex bildiriminde logo üç kez ışıldar, sonra Codex'e bakana veya bildirimi kapatana kadar sakin bir halede kalır. Ayarlar → Bildirim rengi → **Bildirim Yok** ile tamamen kapanır. LimitsHalo ses çalmaz.
+- 5 saatlik ve haftalık limitlerin doğrudan Windows görev çubuğunda görünür: limit adı, yüzdesi, bir bar ve ne zaman sıfırlanacağı. Hesabının bildirmediği limitler (örneğin 5 saatlik pencere) gösterilmez.
+- Claude limit verisi varsa ([Claude Code](#claude-code) bölümüne bak) Codex satırının altında Claude amblemiyle ikinci bir satır açılır. Aynı limitler aynı sütunda alt alta durur; bir uygulamanın bildirip ötekinin bildirmediği limitte soluk bir “—” görünür.
+- Codex amblemine tıklayarak Codex'i açabilir, öne getirebilir veya simge durumuna küçültebilirsin. İkinci satırdaki Claude amblemi aynı şeyi Claude Desktop için yapar.
+- **↻** simgesi sıfırlanma değerini gösterir: Ayarlar → **Sıfırlanma** seçimine göre kalan süre ya da gün ve saat. Widget'ın üzerine gelince tam metin görünür, örneğin `HAFTA %89 kalan · sıfırlanma 6g 0sa`; Claude verisinin son güncellenme zamanı da burada yer alır.
+- Ayarlar → **Gösterilen değer** ile **Kalan limit** ve **Harcanan limit** arasında geçiş yapılır. Harcanan modunda her yüzdenin yanında küçük bir “harc.” eki olur ve bar boşalmak yerine dolar; rengi yine az limit kaldığında uyarır.
+- Widget görev çubuğunda yalnızca içeriğinin ihtiyaç duyduğu kadar yer kaplar; üst sınır `config.json` içindeki `width` değeridir. Yer daralınca önce ↻ simgesi, sonra barlar, sonra sıfırlanma değerleri kalkar; yazı en son küçülür.
+- Yeni Codex bildiriminde logo üç kez ışıldar, sonra Codex'e bakana veya bildirimi kapatana kadar sakin bir halede kalır. Ayarlar → Bildirim rengi (Codex) → **Bildirim Yok** ile tamamen kapanır. LimitsHalo ses çalmaz.
 - Bildirim alanı menüsünden **Ayarlar**'a, kullanım verisini yenilemeye, başlangıçta çalıştırma seçeneğine ve LimitsHalo'dan çıkışa erişebilirsin.
 - Ayarların bilgisayarında yerel olarak tutulur.
 - Açık renk görev çubuğunda koyu yazı, çizgi ve barlar için Ayarlar → **Görev çubuğu → Açık** seçeneğini kullan. **Koyu** seçeneği mevcut görünümü korur. Bu seçim manueldir ve anında kaydedilir. Bu ayar güncel kaynak kodda bulunur; yayımlanmış `v0.1.0-beta` kurulum paketi henüz bu ayarı içermez.

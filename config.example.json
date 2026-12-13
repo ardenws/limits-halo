@@ -13,6 +13,7 @@
   "language": "en",
   "show_five_hour": true,
   "show_weekly": true,
+  "limit_display": "remaining",
   "width": 600,
   "safe_right_x": null,
   "mock_five_hour_percent": 72,

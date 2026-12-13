@@ -21,21 +21,21 @@ QCheckBox, QRadioButton { color: #e5e7ea; font-size: 14px; font-weight: 400;
                           spacing: 8px; padding: 4px 0; }
 QRadioButton:disabled { color: #858b93; }
 QRadioButton::indicator { width: 16px; height: 16px; border: 1px solid #777e87;
-                          border-radius: 5px; background: #24272c; }
+                          border-radius: 8px; background: #24272c; }
 QRadioButton::indicator:hover { border-color: #a7adb5; }
-QRadioButton::indicator:checked { background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
-                                   stop:0 #e08a40, stop:1 #bd6326);
+QRadioButton::indicator:checked { background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,
+                                   stop:0 #17191d, stop:0.36 #17191d, stop:0.44 #d4772e, stop:1 #d4772e);
                                    border-color: #d4772e; }
-QRadioButton[choiceColor="amber"]::indicator:checked { background: #ffb143; border-color: #ffb143; }
-QRadioButton[choiceColor="coral"]::indicator:checked { background: #ff6b6b; border-color: #ff6b6b; }
-QRadioButton[choiceColor="pink"]::indicator:checked { background: #ff65bd; border-color: #ff65bd; }
-QRadioButton[choiceColor="violet"]::indicator:checked { background: #a782ff; border-color: #a782ff; }
-QRadioButton[choiceColor="cyan"]::indicator:checked { background: #43d8e8; border-color: #43d8e8; }
-QRadioButton[choiceColor="lime"]::indicator:checked { background: #b7ed5b; border-color: #b7ed5b; }
-QRadioButton[choiceColor="none"]::indicator:checked { background: #858b93; border-color: #858b93; }
+QRadioButton[choiceColor="amber"]::indicator:checked { background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 #17191d, stop:0.36 #17191d, stop:0.44 #ffb143, stop:1 #ffb143); border-color: #ffb143; }
+QRadioButton[choiceColor="coral"]::indicator:checked { background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 #17191d, stop:0.36 #17191d, stop:0.44 #ff6b6b, stop:1 #ff6b6b); border-color: #ff6b6b; }
+QRadioButton[choiceColor="pink"]::indicator:checked { background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 #17191d, stop:0.36 #17191d, stop:0.44 #ff65bd, stop:1 #ff65bd); border-color: #ff65bd; }
+QRadioButton[choiceColor="violet"]::indicator:checked { background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 #17191d, stop:0.36 #17191d, stop:0.44 #a782ff, stop:1 #a782ff); border-color: #a782ff; }
+QRadioButton[choiceColor="cyan"]::indicator:checked { background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 #17191d, stop:0.36 #17191d, stop:0.44 #43d8e8, stop:1 #43d8e8); border-color: #43d8e8; }
+QRadioButton[choiceColor="lime"]::indicator:checked { background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 #17191d, stop:0.36 #17191d, stop:0.44 #b7ed5b, stop:1 #b7ed5b); border-color: #b7ed5b; }
+QRadioButton[choiceColor="none"]::indicator:checked { background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 #17191d, stop:0.36 #17191d, stop:0.44 #858b93, stop:1 #858b93); border-color: #858b93; }
 QRadioButton::indicator:disabled { background: #30343a; border-color: #484d55; }
 QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #777e87;
-                       border-radius: 5px; background: #24272c; }
+                       border-radius: 4px; background: #24272c; }
 QCheckBox::indicator:checked { background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
                                 stop:0 #e08a40, stop:1 #bd6326); border-color: #d4772e; }
 QCheckBox::indicator:disabled { background: #30343a; border-color: #484d55; }
@@ -120,40 +120,45 @@ class SettingsWindow(QDialog):
         limits_layout.addWidget(self.week, 0, 1, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.limits_label, 1, 0)
         layout.addWidget(limit_choices, 1, 1)
-        self._separator(layout, 2)
+        self.limit_display_label = QLabel()
+        self.limit_display = RadioChoices((("remaining", "show_remaining"), ("used", "show_used")))
+        layout.addWidget(self.limit_display_label, 2, 0)
+        layout.addWidget(self.limit_display, 2, 1)
+        self._separator(layout, 4)
 
         self.view_label = QLabel()
         self.view = RadioChoices(((False, "normal"), (True, "compact")))
-        layout.addWidget(self.view_label, 3, 0)
-        layout.addWidget(self.view, 3, 1)
+        layout.addWidget(self.view_label, 5, 0)
+        layout.addWidget(self.view, 5, 1)
         self.taskbar_theme_label = QLabel()
         self.taskbar_theme = RadioChoices((("dark", "taskbar_dark"), ("light", "taskbar_light")))
-        layout.addWidget(self.taskbar_theme_label, 4, 0)
-        layout.addWidget(self.taskbar_theme, 4, 1)
+        layout.addWidget(self.taskbar_theme_label, 6, 0)
+        layout.addWidget(self.taskbar_theme, 6, 1)
         self.reset_label = QLabel()
         self.reset = RadioChoices((("in", "remaining"), ("at", "clock_time")))
-        layout.addWidget(self.reset_label, 5, 0)
-        layout.addWidget(self.reset, 5, 1)
+        layout.addWidget(self.reset_label, 7, 0)
+        layout.addWidget(self.reset, 7, 1)
         self.clock_label = QLabel()
         self.clock = RadioChoices(((12, "hours_12"), (24, "hours_24")))
-        layout.addWidget(self.clock_label, 6, 0)
-        layout.addWidget(self.clock, 6, 1)
+        layout.addWidget(self.clock_label, 8, 0)
+        layout.addWidget(self.clock, 8, 1)
         self.font_label = QLabel()
         self.font_size = RadioChoices(((85, "font_small"), (100, "font_default"),
                                        (115, "font_large")), columns=3, cell_width=160)
-        layout.addWidget(self.font_label, 7, 0)
-        layout.addWidget(self.font_size, 7, 1)
-        self._separator(layout, 8)
-
-        self.color_label = QLabel()
-        self.color = RadioChoices(tuple((key, key) for key in NOTIFICATION_COLORS) +
-                                  ((None, "notification_none"),))
-        layout.addWidget(self.color_label, 9, 0, Qt.AlignmentFlag.AlignTop)
-        layout.addWidget(self.color, 9, 1)
+        layout.addWidget(self.font_label, 9, 0)
+        layout.addWidget(self.font_size, 9, 1)
         self._separator(layout, 10)
 
+        self.color_label = QLabel()
+        self.color_label.setWordWrap(True)  # "Bildirim rengi (Codex)" takes two lines.
+        self.color =RadioChoices(tuple((key, key) for key in NOTIFICATION_COLORS) +
+                                  ((None, "notification_none"),))
+        layout.addWidget(self.color_label, 11, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.color, 11, 1)
+        self._separator(layout, 12)
+
         self.startup = QCheckBox()
-        layout.addWidget(self.startup, 11, 1)
+        layout.addWidget(self.startup, 13, 1)
         footer = QWidget()
         footer_layout = QVBoxLayout(footer)
         footer_layout.setContentsMargins(0, 8, 0, 0)
@@ -171,8 +176,8 @@ class SettingsWindow(QDialog):
         self.project_links.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
         footer_layout.addWidget(self.project_credit)
         footer_layout.addWidget(self.project_links)
-        layout.addWidget(footer, 12, 0, 1, 2)
-        for label in (self.language_label, self.limits_label, self.view_label,
+        layout.addWidget(footer, 14, 0, 1, 2)
+        for label in (self.language_label, self.limits_label, self.limit_display_label, self.view_label,
                       self.taskbar_theme_label, self.reset_label, self.clock_label,
                       self.font_label, self.color_label):
             label.setFixedWidth(150)
@@ -183,6 +188,8 @@ class SettingsWindow(QDialog):
             lambda _: controls.change_setting("language", self.language.currentData()))
         self.five.toggled.connect(lambda value: controls.change_setting("show_five_hour", value))
         self.week.toggled.connect(lambda value: controls.change_setting("show_weekly", value))
+        self.limit_display.group.idClicked.connect(
+            lambda _: controls.change_setting("limit_display", self.limit_display.currentData()))
         self.view.group.idClicked.connect(
             lambda _: controls.change_setting("compact_view", self.view.currentData()))
         self.taskbar_theme.group.idClicked.connect(
@@ -228,7 +235,8 @@ class SettingsWindow(QDialog):
             control.blockSignals(True)
             control.setChecked(value)
             control.blockSignals(False)
-        choices = ((self.language, config.language), (self.view, config.compact_view),
+        choices = ((self.language, config.language), (self.limit_display, config.limit_display),
+                   (self.view, config.compact_view),
                    (self.taskbar_theme, config.taskbar_theme),
                    (self.reset, config.reset_display), (self.clock, config.clock_format),
                    (self.font_size, config.font_scale),
@@ -241,13 +249,15 @@ class SettingsWindow(QDialog):
         self.setWindowTitle(f"{APP_NAME} · {tr('settings', language)}")
         for target, key in ((self.language_label, "language"), (self.limits_label, "limits"),
                             (self.five, "five"), (self.week, "week"),
+                            (self.limit_display_label, "limit_display"),
                             (self.view_label, "view"), (self.reset_label, "reset_mode"),
                             (self.taskbar_theme_label, "taskbar_theme"),
                             (self.clock_label, "clock_format"), (self.font_label, "font_size"),
                             (self.color_label, "color"),
                             (self.startup, "startup")):
             target.setText(tr(key, language))
-        for choices in (self.view, self.taskbar_theme, self.reset, self.clock, self.font_size, self.color):
+        for choices in (self.limit_display, self.view, self.taskbar_theme, self.reset, self.clock,
+                        self.font_size, self.color):
             choices.setLabels(language)
 
 

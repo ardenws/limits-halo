@@ -10,7 +10,7 @@ from PySide6.QtCore import QPoint
 from PySide6.QtTest import QTest
 from settings import Config
 from providers.mock import MockLimitProvider
-from widget import LimitWidget, text, strip_layout
+from widget import LimitWidget, text
 from windows.taskbar import get_style, get_foreground, place, Taskbar, get_rect, get_parent, discover, C, W
 from controller import Controller
 
@@ -43,11 +43,11 @@ p = QPainter(sheet)
 text(p, (26, 8, 1040, 40), 'AI LIMIT MONITOR / TASKBAR STRIP', QColor('#b2b2bf'), 14, True)
 for index, width in enumerate((720, 637, 560, 480)):
     widget.resize(width, 40)
-    blocks, divider, fits = strip_layout(width, widget.state)
-    assert fits, (width, blocks)
-    for block in blocks:
-        assert block['bar'][1] >= 24
-        assert block['countdown'][0] + block['countdown'][1] <= width - 12
+    layout = widget.grid(width, 40)
+    assert layout['fits'], (width, layout)
+    for cell in layout['columns']:
+        assert 'bar' not in cell or cell['bar'][1] >= 36
+        assert cell['caption'][0] + cell['caption'][1] <= width - 12
     text(p, (26, 54 + index * 76, 900, 22), f'{width} PX / BOTH COUNTDOWNS', QColor('#8d8d9b'), 10)
     p.drawImage(QPoint(26, 79 + index * 76), render(widget))
 widget.resize(637, 40)
@@ -74,7 +74,7 @@ with patch.object(Controller, 'refresh'), patch.object(Controller, 'scan_bounds'
     controller.shell_timer.stop()
     controller.provider_timer.stop()
     controller.receive_bounds((controller.primary, taskbar), [(665, 1032, 1256, 1080)])
-    assert widget.isVisible() and widget.placement[:4] == (0, 1032, 600, 48)
+    assert widget.isVisible() and widget.placement[:4] == (0, 1032, min(600, widget.preferred_width(48)), 48)
     actual = W.RECT()
     get_rect(int(widget.winId()), C.byref(actual))
     assert (actual.left, actual.top, actual.right - actual.left, actual.bottom - actual.top) == widget.placement[:4]
