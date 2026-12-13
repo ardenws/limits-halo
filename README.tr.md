@@ -52,7 +52,7 @@ Bildirim alanında LimitsHalo simgesine sağ tıklayıp Ayarlar’ı seçin. Ayn
 
 ## Claude Code
 
-LimitsHalo mevcutsa `~/.claude/session-board/limits.json` dosyasını salt okunur olarak kullanır. Bu dosya yoksa veya güncellenmiyorsa aşağıdaki isteğe bağlı bağlantıyı kullanabilirsiniz. Kayıt var ama süresi geçmişse Claude satırında “Güncel veri yok” görünür.
+LimitsHalo, Claude limitlerini mevcutsa `~/.claude/mods/limit/latest.json` (Claude masaüstündeki limit modunun her yanıttan sonra yazdığı dosya) ve `~/.claude/session-board/limits.json` dosyalarından salt okunur olarak alır; en yeni kaynak kullanılır. Claude'u kendisi çalıştırmaz. Bu dosya yoksa veya güncellenmiyorsa aşağıdaki isteğe bağlı bağlantıyı kullanabilirsiniz. Kayıt var ama süresi geçmişse Claude satırında “Güncel veri yok” görünür.
 
 Python 3.10+ ile proje dizininde `python providers/claude.py --enable` çalıştırın. Zaten özel bir durum satırın varsa ona dokunulmaz ve komut durur; köprüyü o durumda elle eklemen gerekir. Claude Code’u yeniden açıp ilk yanıtı aldıktan sonra [durum satırı](https://code.claude.com/docs/en/statusline) limit bildirirse ikinci satır en geç 10 saniyede görünür. Komut bu klasöre bağlıdır. Taşımadan önce `python providers/claude.py --disable` çalıştırın; bu komut kayıtlı Claude verisini de siler. Bir hafta güncellenmeyen Claude verisinde ikinci satır kendiliğinden kalkar.
 

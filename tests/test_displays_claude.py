@@ -46,7 +46,8 @@ class ClaudeTests(unittest.TestCase):
                 {"kind": "seven_day", "percentUsed": 25,
                  "resetsAt": (now + timedelta(hours=1)).isoformat()}]}))
             with patch("providers.claude.board_path", return_value=path), patch(
-                    "providers.claude.cache_path", return_value=path.with_name("missing")):
+                    "providers.claude.cache_path", return_value=path.with_name("missing")), patch(
+                    "providers.claude.mod_path", return_value=path.with_name("missing-mod")):
                 self.assertEqual(read_limits(now=now).weekly_percent, 75)
                 self.assertIsNone(read_limits(now=now).five_hour_percent)
                 self.assertIsNone(read_limits(now=now + timedelta(hours=2)))
@@ -74,9 +75,27 @@ class ClaudeTests(unittest.TestCase):
             cache.write_text("{}")
             now = datetime.now(timezone.utc)
             with patch("providers.claude.cache_path", return_value=cache), patch(
-                    "providers.claude.board_path", return_value=Path(root) / "missing"):
+                    "providers.claude.board_path", return_value=Path(root) / "missing"), patch(
+                    "providers.claude.mod_path", return_value=Path(root) / "missing-mod"):
                 self.assertTrue(claude_available(now))
                 self.assertFalse(claude_available(now + timedelta(days=8)))
+
+    def test_limit_mod_weekly_only(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "latest.json"
+            now = datetime.now(timezone.utc)
+            reset = (now + timedelta(days=6)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            path.write_text(json.dumps({"at": 1, "limits": [
+                {"kind": "seven_day", "percentUsed": 6, "resetsAt": reset},
+                {"kind": "spend_limit", "percentUsed": 50, "resetsAt": reset}]}))
+            missing = Path(root) / "missing"
+            with patch("providers.claude.cache_path", return_value=missing), patch(
+                    "providers.claude.board_path", return_value=missing), patch(
+                    "providers.claude.mod_path", return_value=path):
+                state = read_limits(now=now)
+                self.assertEqual(state.weekly_percent, 94)
+                self.assertIsNone(state.five_hour_percent)
+                self.assertTrue(claude_available(now))
 
     def test_dual_display(self):
         app = QApplication.instance() or QApplication([])

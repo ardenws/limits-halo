@@ -52,7 +52,7 @@ Right-click the tray icon and choose Settings, or open LimitsHalo Settings from 
 
 ## Claude Code
 
-LimitsHalo also reads `~/.claude/session-board/limits.json` if available. Expired data is labeled “No current data”. The following optional bridge can be used when the file is missing or no longer updated.
+LimitsHalo also reads Claude limits from `~/.claude/mods/limit/latest.json` (written by a Claude desktop mod after each response) and `~/.claude/session-board/limits.json` if available; the newest source wins. It never runs Claude itself. Expired data is labeled “No current data”. The following optional bridge can be used when the file is missing or no longer updated.
 
 Run `python providers/claude.py --enable` with Python 3.10+ from this checkout. If you already have a custom status line, it is left untouched and the command stops; add the bridge manually in that case. Restart Claude Code. When its [status line](https://code.claude.com/docs/en/statusline) reports limits after a response, a second row appears within ten seconds. Run `python providers/claude.py --disable` before moving this checkout; it also deletes the stored Claude data. The second row goes away by itself when Claude data has not been updated for a week.
 

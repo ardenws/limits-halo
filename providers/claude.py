@@ -49,8 +49,18 @@ def board_path():
     return Path.home() / ".claude/session-board/limits.json"
 
 
+def mod_path():
+    """Weekly limit shared by the Claude desktop "limit" mod after every model response."""
+    return Path.home() / ".claude/mods/limit/latest.json"
+
+
+def sources():
+    return cache_path(), board_path(), mod_path()
+
+
 def board_windows(payload, now):
-    entries = payload.get("rateLimits")
+    # Session board uses "rateLimits"; the limit mod writes the same entries under "limits".
+    entries = payload.get("rateLimits", payload.get("limits"))
     if not isinstance(entries, list):
         return {}
     data = {}
@@ -73,7 +83,7 @@ def board_windows(payload, now):
 def claude_available(now=None, max_age=7 * 24 * 3600):
     """A Claude source updated within the weekly window keeps the Claude row visible."""
     now = (now or datetime.now(timezone.utc)).timestamp()
-    for path in (cache_path(), board_path()):
+    for path in sources():
         try:
             if now - path.stat().st_mtime <= max_age:
                 return True
@@ -86,14 +96,14 @@ def read_limits(path=None, now=None):
     from models import LimitState
     now = now or datetime.now(timezone.utc)
     if path is None:
-        candidates = (read_limits(source, now) for source in (cache_path(), board_path()))
+        candidates = (read_limits(source, now) for source in sources())
         return max(filter(None, candidates), key=lambda state: state.last_updated, default=None)
     try:
         with path.open(encoding="utf8") as f:
             payload = json.load(f)
             if not isinstance(payload, dict):
                 return None
-            data = (board_windows(payload, now.timestamp()) if "rateLimits" in payload
+            data = (board_windows(payload, now.timestamp()) if "rateLimits" in payload or "limits" in payload
                     else windows(payload, now.timestamp()))
             updated = datetime.fromtimestamp(os.fstat(f.fileno()).st_mtime, timezone.utc)
     except (OSError, ValueError, OverflowError):
