@@ -9,6 +9,10 @@ config.json
 AGENTS.md
 STATE.md
 DEVLOG.md
+HANDOFF.md
+CLAUDE.md
+.claude/
+claude-limits.json
 docs/preview.png
 .instance.lock
 artifacts/
