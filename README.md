@@ -8,6 +8,8 @@ LimitsHalo shows your remaining **5-hour and weekly Codex limits** directly on t
 
 It uses your existing signed-in Codex Desktop session locally. **No API key is required.**
 
+*Built with Claude and Codex.*
+
 ## Screenshots
 
 ![Normal widget and settings](docs/screenshots/settings-normal.png)

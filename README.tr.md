@@ -8,6 +8,8 @@ LimitsHalo, kalan **5 saatlik ve haftalık Codex limitlerini** görev çubuğund
 
 Mevcut Codex Desktop oturumunu yerel olarak kullanır. **API anahtarı gerekmez.**
 
+*Claude ve Codex ile geliştirildi.*
+
 ## Ekran görüntüleri
 
 ![Normal widget ve ayarlar](docs/screenshots/settings-normal.png)
