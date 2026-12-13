@@ -5,6 +5,7 @@ import math
 import os
 import tempfile
 
+from styles import PALETTES, STYLES  # One list, shared with the widget.
 
 NOTIFICATION_COLORS = {
     "amber": ("Amber", "#ffb143"),
@@ -41,7 +42,10 @@ class Config:
     provider_order: str = "codex_first"
     arrangement: str = "stacked"  # stacked: two rows; inline: side by side on one row.
     position: str = "left"  # left: free space left of the taskbar buttons; right: next to the tray.
-    width: int = 600
+    style: str = "halo"  # Gauge look; see styles.py.
+    palette: str = "ice"  # Calm colour; warnings stay amber/orange/red in every palette.
+    animations: bool = True  # Occasional gauge shimmer; notification blinks have their own switch.
+    width: int = 600  # Upper bound; the widget asks only for what its content needs.
     safe_right_x: int | None = None
     mock_five_hour_percent: float = 72
     mock_weekly_percent: float = 31
@@ -54,8 +58,10 @@ class Config:
         unknown = set(data) - {f.name for f in fields(cls)}
         if unknown:
             raise ValueError(f"Unknown settings: {', '.join(sorted(unknown))}")
+        if data.get("palette") == "classic":
+            data["palette"] = "muted"  # Renamed so it is not confused with the classic style.
         cfg = cls(**data)
-        for name, low, high in (("offset_x", 0, 4000), ("width", 240, 600),
+        for name, low, high in (("offset_x", 0, 4000), ("width", 240, 1200),
                                 ("opacity", .2, 1), ("mock_five_hour_percent", 0, 100),
                                 ("mock_weekly_percent", 0, 100)):
             value = getattr(cfg, name)
@@ -65,7 +71,7 @@ class Config:
             raise ValueError("offset_x and width must be integers")
         for name in ("show_countdown", "show_widget", "show_notification_pulse", "compact_view",
                      "show_five_hour", "show_weekly", "show_codex", "show_claude",
-                     "show_claude_notification_pulse"):
+                     "show_claude_notification_pulse", "animations"):
             if type(getattr(cfg, name)) is not bool:
                 raise ValueError(f"{name} must be true or false")
         if not (cfg.show_five_hour or cfg.show_weekly):
@@ -73,7 +79,8 @@ class Config:
         if not (cfg.show_codex or cfg.show_claude):
             raise ValueError("At least one of Codex and Claude must be shown")
         for name, allowed in (("provider_order", ("codex_first", "claude_first")),
-                              ("arrangement", ("stacked", "inline")), ("position", ("left", "right"))):
+                              ("arrangement", ("stacked", "inline")), ("position", ("left", "right")),
+                              ("style", STYLES), ("palette", PALETTES)):
             if getattr(cfg, name) not in allowed:
                 raise ValueError(f"{name} must be one of {', '.join(allowed)}")
         if cfg.language not in ("tr", "en"):

@@ -96,31 +96,37 @@ class SettingsUiTests(unittest.TestCase):
                 for language in ("tr", "en"):
                     if language == "en":
                         settings.language.buttons[1].click()
-                    app.processEvents()
-                    first = [settings.five, settings.language.buttons[0], settings.view.buttons[0],
-                             settings.reset.buttons[0], settings.clock.buttons[0]]
-                    second = [settings.week, settings.language.buttons[1], settings.view.buttons[1],
-                              settings.reset.buttons[1], settings.clock.buttons[1]]
-                    first += [settings.color.buttons[index] for index in (0, 2, 4, 6)]
-                    second += [settings.color.buttons[index] for index in (1, 3, 5)]
-                    self.assertEqual(settings.width(), 760)
-                    self.assertEqual(len({button.mapTo(settings, QPoint()).x() for button in first}), 1)
-                    self.assertEqual(len({button.mapTo(settings, QPoint()).x() for button in second}), 1)
-                    color_rows = [settings.color.buttons[index].geometry().y() for index in (0, 2, 4, 6)]
-                    self.assertEqual(color_rows, sorted(set(color_rows)))
-                    for left, right in ((0, 1), (2, 3), (4, 5)):
-                        self.assertEqual(settings.color.buttons[left].geometry().y(),
-                                         settings.color.buttons[right].geometry().y())
-                    for button in first + second:
-                        self.assertLessEqual(button.sizeHint().width(), button.width(), button.text())
-                    font_buttons = settings.font_size.buttons
-                    self.assertEqual([button.width() for button in font_buttons], [160] * 3)
-                    self.assertEqual(len({button.geometry().y() for button in font_buttons}), 1)
-                    font_x = [button.mapTo(settings, QPoint()).x() for button in font_buttons]
-                    self.assertEqual(font_x[1] - font_x[0], font_x[2] - font_x[1])
-                    self.assertEqual(font_x[0], first[0].mapTo(settings, QPoint()).x())
-                    for button in font_buttons:
-                        self.assertLessEqual(button.sizeHint().width(), button.width(), button.text())
+                    pages = (
+                        [settings.style_choice.buttons[0], settings.palette_choice.buttons[0],
+                         settings.arrangement.buttons[0], settings.view.buttons[0], settings.font_size.buttons[0]],
+                        [settings.codex_box, settings.order.buttons[0], settings.position.buttons[0], settings.five,
+                         settings.limit_display.buttons[0], settings.reset.buttons[0], settings.clock.buttons[0]],
+                        [settings.color.buttons[0], settings.claude_color.buttons[0]])
+                    seconds = ([settings.style_choice.buttons[1], settings.arrangement.buttons[1],
+                                settings.view.buttons[1]],
+                               [settings.claude_box, settings.order.buttons[1], settings.week,
+                                settings.reset.buttons[1]], [])
+                    for tab, (first, second) in enumerate(zip(pages, seconds)):
+                        settings.tabs.setCurrentIndex(tab)
+                        app.processEvents()
+                        self.assertEqual(settings.width(), 760)
+                        # Every page starts its choices on one edge, and nothing runs off the window.
+                        self.assertEqual(len({button.mapTo(settings, QPoint()).x() for button in first}), 1, tab)
+                        self.assertLessEqual(len({button.mapTo(settings, QPoint()).x() for button in second}), 1)
+                        groups = ((settings.style_choice, settings.palette_choice, settings.arrangement,
+                                   settings.view, settings.taskbar_theme, settings.font_size),
+                                  (settings.order, settings.position, settings.limit_display, settings.reset,
+                                   settings.clock),
+                                  (settings.color, settings.claude_color))[tab]
+                        buttons = first + second + [button for choices in groups for button in choices.buttons]
+                        for button in buttons:
+                            self.assertLessEqual(button.sizeHint().width(), button.width(), button.text())
+                            self.assertLessEqual(button.mapTo(settings, QPoint(button.width(), 0)).x(),
+                                                 settings.width() - 20, button.text())
+                    # Codex and Claude notification rows have the same shape.
+                    codex_x = [button.mapTo(settings, QPoint()).x() for button in settings.color.buttons]
+                    claude_x = [button.mapTo(settings, QPoint()).x() for button in settings.claude_color.buttons]
+                    self.assertEqual(codex_x, claude_x)
             finally:
                 settings.close()
 
@@ -135,7 +141,7 @@ class SettingsUiTests(unittest.TestCase):
                 self.assertEqual(Config().limit_display, "remaining")
                 self.assertTrue(settings.limit_display.buttons[0].isChecked())
                 self.assertEqual([button.text() for button in settings.limit_display.buttons],
-                                 ["Kalan limit", "Harcanan limit"])
+                                 ["Kalan limit", "Dolu (harcanan)"])
                 self.assertEqual(settings.limit_display_label.text(), "Gösterilen değer")
                 settings.limit_display.buttons[1].click()
                 self.assertEqual(controller.config.limit_display, "used")
@@ -144,10 +150,43 @@ class SettingsUiTests(unittest.TestCase):
                 self.assertEqual([button.text() for button in settings.limit_display.buttons],
                                  ["Remaining", "Used so far"])
                 self.assertTrue(settings.limit_display.buttons[1].isChecked())
-                x = {button.mapTo(settings, QPoint()).x() for button in
-                     (settings.limit_display.buttons[0], settings.five, settings.view.buttons[0])}
-                self.assertEqual(len(x), 1)
                 path.write_text('{"limit_display": "spent"}', encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    Config.load(path)
+            finally:
+                settings.close()
+
+    def test_look_apps_and_claude_alert_choices_save(self):
+        QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            controller = FakeController()
+            controls = SettingsControls(controller, path)
+            settings = controls.settings
+            try:
+                self.assertTrue(all(not button.icon().isNull() for button in settings.style_choice.buttons))
+                self.assertEqual([button.text() for button in settings.style_choice.buttons],
+                                 ["Hale", "Kapsül", "Hücre", "Klasik"])
+                settings.style_choice.buttons[2].click()
+                settings.palette_choice.buttons[1].click()
+                settings.arrangement.buttons[1].click()
+                settings.order.buttons[1].click()
+                settings.position.buttons[1].click()
+                settings.claude_color.buttons[4].click()
+                loaded = Config.load(path)
+                self.assertEqual((loaded.style, loaded.palette, loaded.arrangement, loaded.provider_order,
+                                  loaded.position, loaded.claude_notification_color),
+                                 ("cells", "level", "inline", "claude_first", "right", "cyan"))
+                settings.claude_color.buttons[6].click()
+                self.assertFalse(controller.config.show_claude_notification_pulse)
+                self.assertTrue(controller.config.show_notification_pulse)  # Codex is untouched.
+                settings.codex_box.click()
+                self.assertFalse(controller.config.show_codex)
+                self.assertFalse(settings.order.buttons[0].isEnabled())  # Order needs both apps.
+                settings.claude_box.click()  # Hiding both is refused; Claude stays.
+                self.assertTrue(controller.config.show_claude)
+                self.assertTrue(settings.claude_box.isChecked())
+                path.write_text('{"style": "neon"}', encoding="utf-8")
                 with self.assertRaises(ValueError):
                     Config.load(path)
             finally:
@@ -171,7 +210,8 @@ class SettingsUiTests(unittest.TestCase):
                 # Single choice is a round radio; multiple choice keeps a square box.
                 self.assertIn("border-radius: 8px", sheet.split("qradiobutton::indicator {")[1].split("}")[0])
                 self.assertIn("border-radius: 4px", sheet.split("qcheckbox::indicator {")[1].split("}")[0])
-                self.assertIn("(Codex)", controls.settings.color_label.text())
+                self.assertEqual((controls.settings.color_label.text(), controls.settings.claude_color_label.text()),
+                                 ("Codex", "Claude"))
                 self.assertEqual(tr("five_short", "tr"), "5SA")
                 self.assertEqual(tr("synced", "tr"), "Veriler güncel")
                 self.assertEqual(tr("quit", "tr"), "Çıkış Yap")
