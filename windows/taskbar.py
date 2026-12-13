@@ -84,6 +84,15 @@ def read_taskbar(hwnd) -> Taskbar | None:
                    (get_dpi(hwnd) or 96) / 96, (mon.left, mon.top, mon.right, mon.bottom))
 
 
+def tray_bounds(hwnd):
+    """The notification area and clock, which UI Automation may not list as buttons (Windows 10)."""
+    child = find_next(hwnd, None, "TrayNotifyWnd", None)
+    rect = W.RECT()
+    if child and is_visible(child) and get_rect(child, C.byref(rect)) and rect.right > rect.left:
+        return [(rect.left, rect.top, rect.right, rect.bottom)]
+    return []
+
+
 def placement_matches(hwnd, x, y, width, height):
     rect = W.RECT()
     return bool(get_rect(hwnd, C.byref(rect)) and
@@ -106,11 +115,21 @@ def place_on_taskbar(hwnd: int, taskbar: Taskbar, x: int, y: int, width: int, he
         raise C.WinError(C.get_last_error())
 
 
-def free_slot(taskbar: Taskbar, occupied, offset: int, desired: int, safe_right=None, minimum=240):
-    """Select a free interval on the left half, in physical pixels."""
+def free_slot(taskbar: Taskbar, occupied, offset: int, desired: int, safe_right=None, minimum=240, side="left"):
+    """Select a free interval in physical pixels.
+
+    left: the leftmost gap of the left half (Windows 11 centred taskbar).
+    right: the gap of the right half that touches the tray, so the widget sits beside it
+    (also works where the left is taken, as on Windows 10). offset counts from that edge.
+    """
     scale = taskbar.scale
-    start = taskbar.left + round(offset * scale)
-    end = (taskbar.left + taskbar.right) // 2 - round(12 * scale)
+    middle = (taskbar.left + taskbar.right) // 2
+    if side == "right":
+        start = middle + round(12 * scale)
+        end = taskbar.right - round(offset * scale)
+    else:
+        start = taskbar.left + round(offset * scale)
+        end = middle - round(12 * scale)
     if safe_right is not None:
         end = min(end, taskbar.left + round(safe_right * scale))
     gaps = []
@@ -124,7 +143,8 @@ def free_slot(taskbar: Taskbar, occupied, offset: int, desired: int, safe_right=
     if start < end:
         gaps.append((start, end))
     minimum = round(minimum * scale)
-    for left, right in gaps:
+    for left, right in (reversed(gaps) if side == "right" else gaps):
         if right - left >= minimum:
-            return left, min(round(desired * scale), right - left)
+            width = min(round(desired * scale), right - left)
+            return (right - width if side == "right" else left), width
     return None

@@ -7,12 +7,12 @@ from PySide6.QtCore import QObject, Signal, QTimer, QFileSystemWatcher
 from PySide6.QtGui import QGuiApplication, QWindow
 from providers.claude import read_limits, claude_available
 from widget import LimitWidget
-from windows.taskbar import (discover, secondary_taskbars, free_slot, is_own_window, placement_matches,
+from windows.taskbar import (discover, secondary_taskbars, free_slot, is_own_window, placement_matches, tray_bounds,
                              apply_overlay_style, get_parent, place_on_taskbar)
 from windows.accessibility import button_bounds
-from windows.codex_launcher import CODEX, is_app_window
+from windows.codex_launcher import CLAUDE, CODEX, is_app_window
 from windows.events import ShellEvents
-from windows.notifications import CodexNotificationWatcher
+from windows.notifications import ClaudeNotificationWatcher, CodexNotificationWatcher
 
 
 @dataclass(eq=False)
@@ -45,7 +45,9 @@ class Controller(QObject):
         self.provider_busy = False
         self.notification_busy = False
         self.notification_error_reported = False
-        self.notification_watcher = CodexNotificationWatcher()
+        self.notification_watchers = {"codex": CodexNotificationWatcher(), "claude": ClaudeNotificationWatcher()}
+        self.notification_watcher = self.notification_watchers["codex"]  # Same store; its path is watched.
+        self.watching = set()
         self.events = ShellEvents(self)
         self.stack_timer = QTimer(self)
         self.stack_timer.setSingleShot(True)
@@ -70,7 +72,8 @@ class Controller(QObject):
         self.events.buttons_changed.connect(self.schedule_bounds)
         self.events.clock_changed.connect(self.rescan)
         widget.layout_changed.connect(self.schedule_geometry)
-        widget.launch_requested.connect(self.clear_notification)
+        widget.launch_requested.connect(lambda: self.clear_notification("codex"))
+        widget.claude_launch_requested.connect(lambda: self.clear_notification("claude"))
         self.events.foreground_changed.connect(self.foreground_changed)
         self.data_ready.connect(self.receive_data)
         self.bounds_ready.connect(self.receive_bounds)
@@ -95,7 +98,7 @@ class Controller(QObject):
         self.notification_debounce.setSingleShot(True)
         self.notification_debounce.timeout.connect(self.check_notifications)
         self.watch_notification_files()
-        self.set_notification_watch(config.show_notification_pulse)
+        self.set_notification_watch()
         self.claude_timer = QTimer(self)
         self.claude_timer.timeout.connect(self.refresh_claude)
         if not widget.is_mock:
@@ -147,40 +150,57 @@ class Controller(QObject):
         if callback:
             callback()
 
-    def set_notification_watch(self, enabled):
-        """Poll the notification store only while the logo pulse is wanted."""
-        if enabled and not self.notification_timer.isActive():
-            self.notification_watcher.reset()  # Toasts from while it was off are not new.
-            self.notification_timer.start()
-            self.check_notifications()
-        elif not enabled:
+    @staticmethod
+    def pulse_enabled(name, config):
+        return config.show_claude_notification_pulse if name == "claude" else config.show_notification_pulse
+
+    def set_notification_watch(self):
+        """Poll the notification store only for apps whose emblem pulse is wanted."""
+        wanted = {name for name in self.notification_watchers if self.pulse_enabled(name, self.config)}
+        for name in wanted - self.watching:
+            self.notification_watchers[name].reset()  # Toasts from while it was off are not new.
+        for name in self.watching - wanted:
+            self.clear_notification(name)
+        added = wanted - self.watching
+        self.watching = wanted
+        if not wanted:
             self.notification_timer.stop()
             self.notification_debounce.stop()
-            self.clear_notification()
+        elif not self.notification_timer.isActive():
+            self.notification_timer.start()
+            self.check_notifications()
+        elif added:
+            self.check_notifications()
 
-    def clear_notification(self):
+    def clear_notification(self, name=None):
         for surface in self.surfaces():
-            surface.widget.stop_logo_pulse()
+            surface.widget.stop_logo_pulse(name)
 
     def foreground_changed(self, hwnd):
-        # Seeing Codex by any route (taskbar, Alt+Tab, the toast) acknowledges the pulse.
-        if any(surface.widget.notification_active for surface in self.surfaces()):
-            try:
-                if is_app_window(CODEX, hwnd):
-                    self.clear_notification()
-            except OSError:
-                pass
+        # Seeing the app by any route (taskbar, Alt+Tab, the toast) acknowledges its pulse.
+        for name, app in (("codex", CODEX), ("claude", CLAUDE)):
+            if any(surface.widget.pulses[name].active for surface in self.surfaces()):
+                try:
+                    if is_app_window(app, hwnd):
+                        self.clear_notification(name)
+                except OSError:
+                    pass
 
     def check_notifications(self):
         if self.stopping or self.notification_busy or not self.notification_timer.isActive():
             return
         self.notification_busy = True
+        watchers = {name: self.notification_watchers[name] for name in self.watching}
+
         def work():
             try:
-                self.notification_ready.emit(self.notification_watcher.check(), None)
+                results = {}
+                for name, watcher in watchers.items():
+                    results[name] = (watcher.check(), watcher.has_toasts)
+                self.notification_ready.emit(results, None)
             except Exception as error:
-                self.notification_ready.emit(False, type(error).__name__)
-        self.start_worker("codex-notification", work)
+                self.notification_ready.emit({}, type(error).__name__)
+        self.start_worker("app-notifications", work)
 
     def watch_notification_files(self):
         path = self.notification_watcher.path
@@ -195,23 +215,24 @@ class Controller(QObject):
         self.watch_notification_files()  # SQLite can recreate its WAL file.
         self.notification_debounce.start(80)
 
-    def receive_notification(self, is_new, error):
+    def receive_notification(self, results, error):
         if self.stopping:
             return
         self.notification_busy = False
         if error:
             if not self.notification_error_reported:
-                logging.warning("Codex notification watch unavailable: %s", error)
+                logging.warning("Notification watch unavailable: %s", error)
                 self.notification_error_reported = True
-        else:
-            self.notification_error_reported = False
-            if not self.config.show_notification_pulse:
-                return
+            return
+        self.notification_error_reported = False
+        for name, (is_new, has_toasts) in results.items():
+            if not self.pulse_enabled(name, self.config):
+                continue
             if is_new:
                 for surface in self.surfaces():
-                    surface.widget.pulse_logo()
-            elif not self.notification_watcher.has_toasts:
-                self.clear_notification()  # Dismissed from the notification center.
+                    surface.widget.pulse_logo(name)
+            elif not has_toasts:
+                self.clear_notification(name)  # Dismissed from the notification center.
 
     def apply_config(self, config):
         if self.stopping:
@@ -222,7 +243,7 @@ class Controller(QObject):
             widget.config = config
             widget.update_accessibility()
             widget.refresh_countdown()
-        self.set_notification_watch(config.show_notification_pulse)
+        self.set_notification_watch()
         self.reposition()
         self.config_changed.emit(config)
 
@@ -334,6 +355,8 @@ class Controller(QObject):
         def work():
             try:
                 result = button_bounds(bar.hwnd)
+                if result:
+                    result += tray_bounds(bar.hwnd)
             except Exception as error:
                 logging.warning("Taskbar discovery failed: %s", type(error).__name__)
                 result = None
@@ -412,7 +435,8 @@ class Controller(QObject):
             widget.placement = None
         if time.monotonic() >= surface.next_scan:
             self.scan_bounds(surface)
-        safe = self.config.safe_right_x if surface is self.primary else None
+        side = self.config.position
+        safe = self.config.safe_right_x if surface is self.primary and side == "left" else None
         if surface.occupied is None and safe is None:
             widget.hide()
             return
@@ -421,7 +445,7 @@ class Controller(QObject):
         minimum = widget.minimum_width(logical_height)
         desired = min(self.config.width, widget.preferred_width(logical_height))
         slot = free_slot(bar, surface.occupied or [], self.config.offset_x, max(minimum, desired),
-                         safe, minimum)
+                         safe, minimum, side)
         if not slot:
             widget.hide()
             return

@@ -60,5 +60,32 @@ class NotificationWatcherTests(unittest.TestCase):
             self.assertFalse(watcher.check())
 
 
+class ClaudeWatcherTests(unittest.TestCase):
+    def test_only_claude_app_toasts(self):
+        from windows.notifications import ClaudeNotificationWatcher
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "notifications.db"
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    CREATE TABLE NotificationHandler (RecordId INTEGER PRIMARY KEY, PrimaryId TEXT);
+                    CREATE TABLE Notification (HandlerId INTEGER, Type TEXT, ArrivalTime INTEGER);
+                    INSERT INTO NotificationHandler VALUES (1, 'Claude_pzs8sxrjxfjjc!Claude');
+                    INSERT INTO NotificationHandler VALUES (2, 'Claude_pzs8sxrjxfjjc!ClaudeDirect');
+                    INSERT INTO NotificationHandler VALUES (3, 'OpenAI.Codex_2p2nqsd0c76g0!App');
+                """)
+                db.commit()
+            watcher = ClaudeNotificationWatcher(path)
+            self.assertFalse(watcher.check())
+            with closing(sqlite3.connect(path)) as db:
+                db.execute("INSERT INTO Notification VALUES (2, 'toast', 100)")
+                db.execute("INSERT INTO Notification VALUES (3, 'toast', 110)")
+                db.commit()
+            self.assertFalse(watcher.check())
+            with closing(sqlite3.connect(path)) as db:
+                db.execute("INSERT INTO Notification VALUES (1, 'toast', 120)")
+                db.commit()
+            self.assertTrue(watcher.check())
+
+
 if __name__ == "__main__":
     unittest.main()

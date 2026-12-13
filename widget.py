@@ -5,7 +5,7 @@ from math import pi, sin
 from pathlib import Path
 from base64 import b64decode
 from xml.etree import ElementTree
-from PySide6.QtCore import Qt, QRectF, QPointF, QVariantAnimation, QEasingCurve, QTimer, Signal
+from PySide6.QtCore import Qt, QObject, QRectF, QPointF, QVariantAnimation, QEasingCurve, QTimer, Signal
 from PySide6.QtGui import (QColor, QPainter, QPainterPath, QPen, QFont, QFontDatabase, QFontMetricsF, QImage,
                            QLinearGradient, QRadialGradient)
 from PySide6.QtWidgets import QWidget
@@ -186,8 +186,82 @@ def codex_glyph(painter, x, y, glow=0., glow_color="amber", taskbar_theme="dark"
     painter.restore()
 
 
-PULSE_LOOPS = 3  # Then keep a quiet steady halo until the notification is seen.
+PULSE_LOOPS = 3  # Then a quiet steady halo that blinks again every PULSE_REPEAT_MS until seen.
 SETTLED_GLOW = .35
+PULSE_REPEAT_MS = 30_000
+PROVIDERS = ("codex", "claude")
+
+
+class Pulse(QObject):
+    """Notification halo for one app emblem: three pulses, then a calm halo that blinks now and then."""
+
+    def __init__(self, widget):
+        super().__init__(widget)
+        self.widget = widget
+        self.glow = 0.
+        self.active = False
+        self.animation = QVariantAnimation(self)
+        self.animation.setDuration(3_000)
+        self.animation.setStartValue(0.)
+        self.animation.setEndValue(1.)
+        self.animation.setLoopCount(PULSE_LOOPS)
+        self.animation.valueChanged.connect(self._changed)
+        self.animation.finished.connect(self._settled)
+        self.repeat = QTimer(self)
+        self.repeat.setSingleShot(True)
+        self.repeat.setInterval(PULSE_REPEAT_MS)
+        self.repeat.timeout.connect(self._again)
+
+    def _refresh(self):
+        self.widget.update(0, 0, 60, self.widget.height())
+
+    def _changed(self, value):
+        self.glow = notification_glow(float(value))
+        self._refresh()
+
+    def _settled(self):
+        if self.active:
+            self.glow = SETTLED_GLOW
+            self._refresh()
+            self.repeat.start()
+
+    def _again(self):
+        if self.active and self.widget.isVisible() and self.animation.state() == QVariantAnimation.State.Stopped:
+            self.animation.setLoopCount(1)
+            self.animation.start()
+
+    def start(self):
+        self.active = True
+        if not self.widget.isVisible():
+            return
+        self.repeat.stop()
+        if self.animation.state() == QVariantAnimation.State.Paused:
+            self.animation.resume()
+        elif self.animation.state() != QVariantAnimation.State.Running:
+            self.animation.setLoopCount(PULSE_LOOPS)
+            self.animation.start()
+
+    def stop(self):
+        self.active = False
+        self.animation.stop()
+        self.repeat.stop()
+        self.glow = 0.
+        self._refresh()
+
+    def shown(self):
+        if not self.active:
+            return
+        if self.animation.state() == QVariantAnimation.State.Paused:
+            self.animation.resume()
+        elif self.glow == 0:  # Pulse queued while hidden.
+            self.start()
+        else:
+            self.repeat.start()
+
+    def hidden(self):
+        if self.animation.state() == QVariantAnimation.State.Running:
+            self.animation.pause()
+        self.repeat.stop()
 
 
 def notification_glow(phase):
@@ -401,8 +475,7 @@ class LimitWidget(Overlay):
         self.error = False
         self.values = (0., 0.)
         self.hover = 0.
-        self.logo_glow = 0.
-        self.notification_active = False
+        self.pulses = {name: Pulse(self) for name in PROVIDERS}
         self.placement = None
         self.setWindowTitle(APP_NAME)
         self.setAccessibleName(APP_NAME)
@@ -416,13 +489,6 @@ class LimitWidget(Overlay):
         self.progress_animation.setDuration(260)
         self.progress_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.progress_animation.valueChanged.connect(self._progress_changed)
-        self.logo_animation = QVariantAnimation(self)
-        self.logo_animation.setDuration(3_000)
-        self.logo_animation.setStartValue(0.)
-        self.logo_animation.setEndValue(1.)
-        self.logo_animation.setLoopCount(PULSE_LOOPS)
-        self.logo_animation.valueChanged.connect(self._logo_glow_changed)
-        self.logo_animation.finished.connect(self._logo_settled)
         self.minute_timer = QTimer(self)
         self.minute_timer.setInterval(60_000)
         self.minute_timer.timeout.connect(self.refresh_countdown)
@@ -446,29 +512,32 @@ class LimitWidget(Overlay):
         self.values = tuple(a + (b - a) * value for a, b in zip(self._from, self._to))
         self.update()
 
-    def _logo_glow_changed(self, value):
-        self.logo_glow = notification_glow(float(value))
-        self.update(0, 0, 60, self.height())
+    # Notification halo: one per app emblem. The codex-named aliases keep the old API working.
 
-    def _logo_settled(self):
-        if self.notification_active:
-            self.logo_glow = SETTLED_GLOW
-            self.update(0, 0, 60, self.height())
+    @property
+    def logo_animation(self):
+        return self.pulses["codex"].animation
 
-    def pulse_logo(self):
-        self.notification_active = True
-        if not self.isVisible():
-            return
-        if self.logo_animation.state() == QVariantAnimation.State.Paused:
-            self.logo_animation.resume()
-        elif self.logo_animation.state() != QVariantAnimation.State.Running:
-            self.logo_animation.start()
+    @property
+    def logo_glow(self):
+        return self.pulses["codex"].glow
 
-    def stop_logo_pulse(self):
-        self.notification_active = False
-        self.logo_animation.stop()
-        self.logo_glow = 0.
-        self.update(0, 0, 60, self.height())
+    @property
+    def notification_active(self):
+        return any(pulse.active for pulse in self.pulses.values())
+
+    def glow(self, provider):
+        return self.pulses[provider].glow
+
+    def notification_color(self, provider):
+        return self.config.claude_notification_color if provider == "claude" else self.config.notification_color
+
+    def pulse_logo(self, provider="codex"):
+        self.pulses[provider].start()
+
+    def stop_logo_pulse(self, provider=None):
+        for name in (provider,) if provider else PROVIDERS:
+            self.pulses[name].stop()
 
     def set_state(self, state):
         self.error = False
@@ -600,8 +669,7 @@ class LimitWidget(Overlay):
         for row, name in enumerate(("codex", "claude")):
             top, height = rows[row]
             codex_glyph(painter, EMBLEM_CENTER - glyph / 2, top + (height - glyph) / 2,
-                        self.logo_glow if name == "codex" else 0., self.config.notification_color,
-                        self.config.taskbar_theme, glyph, name)
+                        self.glow(name), self.notification_color(name), self.config.taskbar_theme, glyph, name)
         self.paint_grid(painter, palette, self.grid(self.width()), (self.state, self.claude), rows)
 
     def paint_grid(self, painter, palette, layout, states, rows, clip=None):
@@ -780,9 +848,10 @@ class LimitWidget(Overlay):
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.height() >= 38 and event.position().x() < EMBLEM_EDGE:
             if self.dual() and event.position().y() >= self.height() / 2:
+                self.stop_logo_pulse("claude")
                 self.claude_launch_requested.emit()
             else:
-                self.stop_logo_pulse()
+                self.stop_logo_pulse("codex")
                 self.launch_requested.emit()
             return
         if event.button() == Qt.MouseButton.RightButton:
@@ -796,16 +865,13 @@ class LimitWidget(Overlay):
 
     def showEvent(self, event):
         super().showEvent(event)
-        if self.notification_active:
-            if self.logo_animation.state() == QVariantAnimation.State.Paused:
-                self.logo_animation.resume()
-            elif self.logo_glow == 0:  # Pulse queued while hidden; a settled halo stays quiet.
-                self.logo_animation.start()
+        for pulse in self.pulses.values():
+            pulse.shown()
 
     def hideEvent(self, event):
         self.progress_animation.stop()
-        if self.logo_animation.state() == QVariantAnimation.State.Running:
-            self.logo_animation.pause()
+        for pulse in self.pulses.values():
+            pulse.hidden()
         if self.state:
             self.values = (self.state.five_hour_percent or 0., self.state.weekly_percent or 0.)
         super().hideEvent(event)

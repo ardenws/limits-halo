@@ -33,6 +33,14 @@ class Config:
     show_five_hour: bool = True
     show_weekly: bool = True
     limit_display: str = "remaining"
+    # Codex and Claude get the same controls.
+    show_codex: bool = True
+    show_claude: bool = True
+    show_claude_notification_pulse: bool = True
+    claude_notification_color: str = "amber"
+    provider_order: str = "codex_first"
+    arrangement: str = "stacked"  # stacked: two rows; inline: side by side on one row.
+    position: str = "left"  # left: free space left of the taskbar buttons; right: next to the tray.
     width: int = 600
     safe_right_x: int | None = None
     mock_five_hour_percent: float = 72
@@ -56,11 +64,18 @@ class Config:
         if type(cfg.offset_x) is not int or type(cfg.width) is not int:
             raise ValueError("offset_x and width must be integers")
         for name in ("show_countdown", "show_widget", "show_notification_pulse", "compact_view",
-                     "show_five_hour", "show_weekly"):
+                     "show_five_hour", "show_weekly", "show_codex", "show_claude",
+                     "show_claude_notification_pulse"):
             if type(getattr(cfg, name)) is not bool:
                 raise ValueError(f"{name} must be true or false")
         if not (cfg.show_five_hour or cfg.show_weekly):
             raise ValueError("At least one limit must be shown")
+        if not (cfg.show_codex or cfg.show_claude):
+            raise ValueError("At least one of Codex and Claude must be shown")
+        for name, allowed in (("provider_order", ("codex_first", "claude_first")),
+                              ("arrangement", ("stacked", "inline")), ("position", ("left", "right"))):
+            if getattr(cfg, name) not in allowed:
+                raise ValueError(f"{name} must be one of {', '.join(allowed)}")
         if cfg.language not in ("tr", "en"):
             raise ValueError("language must be tr or en")
         if type(cfg.clock_format) is not int or cfg.clock_format not in (12, 24):
@@ -75,6 +90,8 @@ class Config:
             raise ValueError("taskbar_theme must be dark or light")
         if cfg.notification_color not in NOTIFICATION_COLORS:
             raise ValueError("Unknown notification_color")
+        if cfg.claude_notification_color not in NOTIFICATION_COLORS:
+            raise ValueError("Unknown claude_notification_color")
         if cfg.safe_right_x is not None and (type(cfg.safe_right_x) is not int or cfg.safe_right_x < 1):
             raise ValueError("safe_right_x must be a positive integer or null")
         return cfg
