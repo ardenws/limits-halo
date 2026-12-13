@@ -163,7 +163,7 @@ class SettingsWindow(QDialog):
         self.project_links = QLabel(
             '<a href="https://arden.ws" style="color:#aab4c1; text-decoration:underline;">arden.ws</a>'
             '  ·  '
-            '<a href="https://github.com/arden-works/" '
+            '<a href="https://github.com/ardenws/limits-halo" '
             'style="color:#aab4c1; text-decoration:underline;">github</a>')
         self.project_links.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.project_links.setTextFormat(Qt.TextFormat.RichText)

@@ -10,8 +10,8 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Arden Works Project
 AppPublisherURL=https://arden.ws
-AppSupportURL=https://github.com/arden-works/
-AppUpdatesURL=https://github.com/arden-works/
+AppSupportURL=https://github.com/ardenws/limits-halo
+AppUpdatesURL=https://github.com/ardenws/limits-halo/releases
 AppCopyright=Copyright (c) 2026 Arden Works
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
@@ -68,6 +68,6 @@ begin
   LinkLabel.Left := BrandLabel.Left;
   LinkLabel.Top := BrandLabel.Top + BrandLabel.Height + ScaleY(4);
   LinkLabel.AutoSize := True;
-  LinkLabel.Caption := '<a href="https://arden.ws">arden.ws</a>  |  <a href="https://github.com/arden-works/">GitHub</a>';
+  LinkLabel.Caption := '<a href="https://arden.ws">arden.ws</a>  |  <a href="https://github.com/ardenws/limits-halo">GitHub</a>';
   LinkLabel.OnLinkClick := @WelcomeLinkClick;
 end;

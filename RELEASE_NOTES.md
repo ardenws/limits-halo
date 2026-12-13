@@ -25,7 +25,7 @@ LimitsHalo keeps your remaining **Codex 5-hour and weekly limits visible directl
 
 ### Download
 
-Download **LimitsHalo-Setup-0.1.0-beta.exe** from the [GitHub Release](https://github.com/arden-works/limits-halo/releases/tag/v0.1.0-beta). Windows 10 has not been verified.
+Download **LimitsHalo-Setup-0.1.0-beta.exe** from the [GitHub Release](https://github.com/ardenws/limits-halo/releases/tag/v0.1.0-beta). Windows 10 has not been verified.
 
 > **Note:** The installer is currently unsigned, so Windows SmartScreen may display a warning.
 
