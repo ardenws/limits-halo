@@ -13,6 +13,7 @@ HANDOFF.md
 CLAUDE.md
 .claude/
 claude-limits.json
+local-notes/
 docs/preview.png
 .instance.lock
 artifacts/
